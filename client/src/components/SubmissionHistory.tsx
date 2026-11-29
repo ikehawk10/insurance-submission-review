@@ -51,7 +51,7 @@ export function SubmissionHistory({ items, loading }: SubmissionHistoryProps) {
         </Text>
       ) : items.length === 0 ? (
         <Text c="dimmed" className="history-empty">
-          No uploads yet. Use the button above to add the first PDF.
+          No uploads yet. Use the button above to add up to five PDFs.
         </Text>
       ) : (
         <ul className="history-list">
