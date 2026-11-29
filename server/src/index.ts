@@ -109,6 +109,14 @@ app.post("/api/extract-text", (req, res) => {
   });
 });
 
+/** Keep /api/* responses JSON so the client never tries to parse HTML error pages. */
+app.use("/api", (req, res) => {
+  res.status(404).json({
+    error: "not_found",
+    message: `No API route for ${req.method} ${req.originalUrl}.`,
+  });
+});
+
 app.listen(PORT, () => {
   console.log(`API listening on http://localhost:${PORT}`);
 });

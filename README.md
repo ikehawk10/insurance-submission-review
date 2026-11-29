@@ -20,11 +20,13 @@ Hands-on learning project: upload a short text-based insurance PDF, extract a fe
 
 ```bash
 npm install
-npm run dev          # API :3001, Vite :5173 (proxies /api)
-# or separately:
-npm run dev:server   # http://localhost:3001
+npm run dev          # API :3001 + Vite :5173 (proxies /api) — preferred
+# or both processes:
+npm run dev:server   # http://localhost:3001  (required for uploads)
 npm run dev:client   # http://localhost:5173
 ```
+
+Uploads call `POST /api/extract-text` through the Vite proxy. If only the client is running, the UI shows **API offline** and upload fails with a clear message — start the server too.
 
 Open **http://localhost:5173**:
 

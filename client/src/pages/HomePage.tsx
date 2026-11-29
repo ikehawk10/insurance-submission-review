@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Container, Stack, Text, Title } from "@mantine/core";
+import { ApiStatus } from "../components/ApiStatus";
 import { SubmissionHistory } from "../components/SubmissionHistory";
 import { UploadHint, UploadPdfButton } from "../components/UploadPdfButton";
 import { listSubmissions } from "../lib/submissionsDb";
@@ -37,6 +38,7 @@ export function HomePage() {
             open any submission to read the document beside its content summary.
           </Text>
           <Stack gap="sm" mt="xl" align="flex-start">
+            <ApiStatus />
             <UploadPdfButton size="lg" onUploaded={() => void refresh()} />
             <UploadHint />
           </Stack>
