@@ -2,11 +2,11 @@
 
 Hands-on learning project: upload a short text-based insurance PDF, extract a few business fields with page-level evidence, and display them for human review.
 
-**Status:** Increment 2 — PDF text extraction endpoint (`POST /api/extract-text`). No LLM or schema mapping yet.
+**Status:** Upload history + PDF detail UI (Mantine). PDF text extraction via `POST /api/extract-text`. Structured field mapping still uses the Increment 1 fixture until LLM extraction lands.
 
 ## Stack
 
-- **Client:** React + TypeScript (Vite)
+- **Client:** React + TypeScript (Vite), Mantine UI, React Router (PDF preview via browser iframe)
 - **Server:** Node + Express + TypeScript
 - **Shared:** Zod schema + fixture (`shared/`)
 - **PDF text:** [`pdf-parse`](https://www.npmjs.com/package/pdf-parse) (per-page text)
@@ -26,43 +26,26 @@ npm run dev:server   # http://localhost:3001
 npm run dev:client   # http://localhost:5173
 ```
 
-Open **http://localhost:5173** for a minimal PDF upload smoke test plus the Increment 1 review fixture. The Vite client proxies `/api` to the server.
+Open **http://localhost:5173**:
 
-## Increment 2 — PDF text extraction
+1. **Upload a new PDF** from the home page.
+2. Browse **Recent uploads** (stored in this browser via IndexedDB).
+3. Open a submission for the **Summary** (content overview + field review table) beside an in-browser **PDF** viewer.
 
-**Design decision:** Extract text first, separately from LLM field extraction. Tradeoff: an extra step before end-to-end extraction, but we can validate PDF handling and scanned detection without LLM cost or noise.
+## UI notes
 
-### `POST /api/extract-text`
+- History and PDF bytes live in **browser IndexedDB** (last 20 uploads) so the UI can re-open files without a persistence API.
+- Detail **Summary** content overview uses real extracted page text. The structured field table still shows the shared fixture until Increment 3 (LLM).
 
-Multipart upload, field name `file` (one PDF, max 5MB).
+## API — `POST /api/extract-text`
 
-**Success (200):**
-
-```json
-{
-  "pageCount": 1,
-  "pages": [{ "pageNumber": 1, "text": "…" }]
-}
-```
-
-**Scanned / unsupported (422):**
-
-```json
-{
-  "error": "scanned_or_unsupported_pdf",
-  "message": "This PDF appears to be scanned or image-based: …"
-}
-```
-
-Empty or near-empty pages (under ~20 non-whitespace characters across the document) are treated as scanned/unsupported. PDF contents are treated as **untrusted data**, not instructions.
-
-### curl smoke test
+Multipart upload, field name `file` (one PDF, max 5MB). Returns per-page text, or `422` for scanned/unsupported PDFs. PDF contents are treated as **untrusted data**, not instructions.
 
 ```bash
 curl -sS -F "file=@./path/to/sample.pdf" http://localhost:3001/api/extract-text | jq .
 ```
 
-## Increment 1 contract (unchanged)
+## Extraction schema (Increment 1)
 
 Each of the five fields (`businessName`, `location`, `businessOperations`, `annualRevenue`, `employeeCount`) is:
 
@@ -72,8 +55,8 @@ Each of the five fields (`businessName`, `location`, `businessOperations`, `annu
 | `excerpt` | `string \| null` |
 | `pageNumber` | `number \| null` |
 
-Missing facts stay `null`. The fixture leaves `employeeCount` empty on purpose.
+Missing facts stay `null`.
 
 ## What’s deferred
 
-LLM field extraction, wiring upload → extract → review UI, auth, vector DBs, multi-agent orchestration, and deployment.
+LLM field extraction (real summary mapping), durable server-side upload storage, auth, vector DBs, multi-agent orchestration, and deployment.
