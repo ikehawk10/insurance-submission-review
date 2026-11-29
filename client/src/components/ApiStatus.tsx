@@ -49,9 +49,9 @@ export function ApiStatus() {
         API offline
       </Badge>
       <Text size="sm" c="red" maw={420}>
-        Start the server with <code>npm run dev</code> (or{" "}
-        <code>npm run dev:server</code>) so PDF uploads can reach{" "}
-        <code>/api/extract-text</code>.
+        From the repo root run <code>npm run dev</code>, then open the URL it
+        prints (usually <code>http://127.0.0.1:5173</code>). That one process
+        serves both the UI and <code>/api/extract-text</code>.
       </Text>
     </Group>
   );

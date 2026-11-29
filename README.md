@@ -18,33 +18,41 @@ Hands-on learning project: upload a short text-based insurance PDF, extract a fe
 
 ## Run locally
 
+**Preferred (one process — UI + API on the same origin):**
+
 ```bash
 npm install
-npm run dev          # API :3001 + Vite :5173 (proxies /api) — preferred
-# or both processes:
-npm run dev:server   # http://localhost:3001  (required for uploads)
-npm run dev:client   # http://localhost:5173
+npm run dev
 ```
 
-Uploads call `POST /api/extract-text` through the Vite proxy. If only the client is running, the UI shows **API offline** and upload fails with a clear message — start the server too.
+Open the URL printed in the terminal (usually **http://127.0.0.1:5173**). Uploads go to `/api/extract-text` on that same origin, so you should see **API connected** on the home page.
 
-Open **http://localhost:5173**:
+**Split mode** (only if you need API-only on :3001):
 
-1. **Upload a new PDF** from the home page.
-2. Browse **Recent uploads** (stored in this browser via IndexedDB).
-3. Open a submission for the **Summary** (content overview + field review table) beside an in-browser **PDF** viewer.
+```bash
+npm run dev:split
+# or:
+npm run dev:server   # http://127.0.0.1:3001
+npm run dev:client   # http://127.0.0.1:5173 (proxies /api → 127.0.0.1:3001)
+```
 
-## UI notes
+### In the UI
 
-- History and PDF bytes live in **browser IndexedDB** (last 20 uploads) so the UI can re-open files without a persistence API.
-- Detail **Summary** content overview uses real extracted page text. The structured field table still shows the shared fixture until Increment 3 (LLM).
+1. Confirm home shows **API connected**
+2. Click **Upload a new PDF**
+3. Open the detail page (**Summary** + PDF preview)
+4. Return home — the file appears under **Recent uploads**
+
+History and PDF bytes live in **browser IndexedDB** (last 20 uploads).
 
 ## API — `POST /api/extract-text`
 
 Multipart upload, field name `file` (one PDF, max 5MB). Returns per-page text, or `422` for scanned/unsupported PDFs. PDF contents are treated as **untrusted data**, not instructions.
 
 ```bash
-curl -sS -F "file=@./path/to/sample.pdf" http://localhost:3001/api/extract-text | jq .
+curl -sS -F "file=@./path/to/sample.pdf" http://127.0.0.1:3001/api/extract-text | jq .
+# or against the unified dev server:
+curl -sS -F "file=@./path/to/sample.pdf" http://127.0.0.1:5173/api/extract-text | jq .
 ```
 
 ## Extraction schema (Increment 1)
@@ -57,7 +65,7 @@ Each of the five fields (`businessName`, `location`, `businessOperations`, `annu
 | `excerpt` | `string \| null` |
 | `pageNumber` | `number \| null` |
 
-Missing facts stay `null`.
+Missing facts stay `null`. Detail **Summary** content overview uses real extracted page text; the structured field table still shows the shared fixture until Increment 3 (LLM).
 
 ## What’s deferred
 
