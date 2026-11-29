@@ -72,14 +72,29 @@ async function readApiJson<T>(response: Response): Promise<T> {
   }
 }
 
+/** Build a File for multipart upload (retry path starts from a stored Blob). */
+export function toUploadFile(
+  source: File | Blob,
+  fileName: string,
+  mimeType?: string,
+): File {
+  if (source instanceof File) {
+    return source;
+  }
+  return new File([source], fileName, {
+    type: mimeType || "application/pdf",
+  });
+}
+
 /** Text extract + LLM field mapping (Increment 3). */
 export async function extractSubmissionFields(
-  file: File,
+  file: File | Blob,
+  fileName = "document.pdf",
 ): Promise<ExtractFieldsSuccess> {
   let response: Response;
   try {
     const body = new FormData();
-    body.append("file", file);
+    body.append("file", toUploadFile(file, fileName));
     response = await fetch("/api/extract", {
       method: "POST",
       body,
