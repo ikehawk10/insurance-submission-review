@@ -81,7 +81,7 @@ Open **one** of the URLs printed (e.g. **http://localhost:5173**) and stick with
 
 `localhost` and `127.0.0.1` are different browser origins — upload history (IndexedDB) does not carry across. If both show different UIs, stop all Node/Vite servers, run `npm run dev` once, then use a single URL.
 
-Home should show **API connected** and **Ollama ready** / **OpenAI ready** when the backend is configured. Upload up to **five PDFs** at once → each file calls `POST /api/extract` separately (one failure does not cancel the rest) → history under **Recent uploads** → open any row for **Summary** + PDF preview.
+Home should show **API connected** and **Ollama ready** / **OpenAI ready** when the backend is configured. Upload up to **five PDFs** at once → each file calls `POST /api/extract` separately (one failure does not cancel the rest) → history under **Recent uploads** → open any row for **Summary** + PDF preview. Failed rows offer **Retry extraction** (reuses the PDF already saved in local history — no file picker).
 
 **Bulk upload design:** the UI multi-selects up to 5 files and runs **per-file** `/api/extract` calls. There is no multi-file server endpoint — keeps the API contract one-PDF-per-request with honest per-file errors.
 

@@ -99,7 +99,10 @@ export function SubmissionDetailPage() {
         ) : (
           <Grid gutter={{ base: "lg", md: "xl" }}>
             <Grid.Col span={{ base: 12, md: 6 }}>
-              <SummaryReview record={record} />
+              <SummaryReview
+                record={record}
+                onRetried={(next) => setRecord(next)}
+              />
             </Grid.Col>
             <Grid.Col span={{ base: 12, md: 6 }}>
               <Stack gap="sm" className="pdf-panel">

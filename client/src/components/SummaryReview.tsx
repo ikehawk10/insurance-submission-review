@@ -13,6 +13,7 @@ import {
   type ExtractedField,
   type SubmissionExtraction,
 } from "@insurance-submission-review/shared";
+import { RetryExtractButton } from "./RetryExtractButton";
 import type { SubmissionRecord } from "../types";
 
 function formatValue(field: ExtractedField): string {
@@ -63,35 +64,41 @@ function reviewDataFor(record: SubmissionRecord): {
 
 type SummaryReviewProps = {
   record: SubmissionRecord;
+  onRetried?: (record: SubmissionRecord) => void;
 };
 
 /**
  * Summary of PDF contents for human review.
  * Field table uses Zod-validated LLM extraction when present; otherwise fixture.
  */
-export function SummaryReview({ record }: SummaryReviewProps) {
+export function SummaryReview({ record, onRetried }: SummaryReviewProps) {
   const { data, fromLlm } = reviewDataFor(record);
+  const failed = record.status === "failed";
 
   return (
     <Stack gap="lg" className="summary-panel">
       <div>
-        <Group gap="sm" mb={6}>
-          <Title order={2}>Summary</Title>
-          <Badge
-            color={record.status === "ready" ? "lagoon" : "red"}
-            variant="light"
-          >
-            {record.status === "ready"
-              ? fromLlm
-                ? "LLM extracted"
-                : "Text only"
-              : "Extraction failed"}
-          </Badge>
+        <Group gap="sm" mb={6} justify="space-between" align="flex-start">
+          <Group gap="sm">
+            <Title order={2}>Summary</Title>
+            <Badge color={failed ? "red" : "lagoon"} variant="light">
+              {failed
+                ? "Extraction failed"
+                : fromLlm
+                  ? "LLM extracted"
+                  : "Text only"}
+            </Badge>
+          </Group>
+          {failed ? (
+            <RetryExtractButton record={record} onRetried={onRetried} />
+          ) : null}
         </Group>
         <Text c="dimmed" size="sm">
-          {fromLlm
-            ? "Zod-validated LLM field mapping with page evidence. Verify values against excerpts before trusting them."
-            : "No LLM extraction on this record — showing the shared fixture for field layout. Re-upload once Ollama or OpenAI is configured (see README) to fill real values."}
+          {failed
+            ? "The PDF is still saved locally — retry extraction without picking the file again (after fixing Ollama/OpenAI if needed)."
+            : fromLlm
+              ? "Zod-validated LLM field mapping with page evidence. Verify values against excerpts before trusting them."
+              : "No LLM extraction on this record — showing the shared fixture for field layout. Configure Ollama or OpenAI (see README), then retry or re-upload."}
         </Text>
       </div>
 

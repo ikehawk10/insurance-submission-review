@@ -1,4 +1,4 @@
-import { extractSubmissionFields } from "./extractApi";
+import { extractSubmissionFields, toUploadFile } from "./extractApi";
 import { createSubmissionId, saveSubmission } from "./submissionsDb";
 import type { SubmissionRecord } from "../types";
 
@@ -48,5 +48,54 @@ export async function uploadOneSubmission(
     };
     await saveSubmission(record);
     return { fileName: file.name, record, ok: false };
+  }
+}
+
+/**
+ * Re-run extract on a failed (or any) history row using the PDF already in
+ * IndexedDB — same id, no file picker.
+ */
+export async function retrySubmission(
+  existing: SubmissionRecord,
+): Promise<UploadFileResult> {
+  const file = toUploadFile(
+    existing.pdfBlob,
+    existing.fileName,
+    existing.mimeType,
+  );
+  const base = {
+    id: existing.id,
+    fileName: existing.fileName,
+    uploadedAt: existing.uploadedAt,
+    fileSize: existing.fileSize,
+    mimeType: existing.mimeType,
+    pdfBlob: existing.pdfBlob,
+  };
+
+  try {
+    const extracted = await extractSubmissionFields(file, existing.fileName);
+    const record: SubmissionRecord = {
+      ...base,
+      status: "ready",
+      pageCount: extracted.pageCount,
+      pages: extracted.pages,
+      extraction: extracted.extraction,
+      errorMessage: null,
+    };
+    await saveSubmission(record);
+    return { fileName: existing.fileName, record, ok: true };
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Retry failed unexpectedly.";
+    const record: SubmissionRecord = {
+      ...base,
+      status: "failed",
+      pageCount: null,
+      pages: [],
+      extraction: null,
+      errorMessage: message,
+    };
+    await saveSubmission(record);
+    return { fileName: existing.fileName, record, ok: false };
   }
 }

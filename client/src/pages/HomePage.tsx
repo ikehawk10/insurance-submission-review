@@ -45,7 +45,15 @@ export function HomePage() {
           </Stack>
         </header>
 
-        <SubmissionHistory items={items} loading={loading} />
+        <SubmissionHistory
+          items={items}
+          loading={loading}
+          onRetried={(next) =>
+            setItems((prev) =>
+              prev.map((item) => (item.id === next.id ? next : item)),
+            )
+          }
+        />
       </Stack>
     </Container>
   );
