@@ -25,7 +25,9 @@ npm install
 npm run dev
 ```
 
-Open the URL printed in the terminal (usually **http://127.0.0.1:5173**). Uploads go to `/api/extract-text` on that same origin, so you should see **API connected** on the home page.
+Open **one** of the URLs printed in the terminal (e.g. **http://localhost:5173**) and stick with it.
+
+`localhost` and `127.0.0.1` are different browser origins — upload history (IndexedDB) does not carry across. If both show different UIs, you likely still have an older Vite process on one hostname: stop all Node/Vite servers, run `npm run dev` once, then use a single URL.
 
 **Split mode** (only if you need API-only on :3001):
 

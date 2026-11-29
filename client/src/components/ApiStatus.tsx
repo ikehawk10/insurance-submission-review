@@ -49,9 +49,9 @@ export function ApiStatus() {
         API offline
       </Badge>
       <Text size="sm" c="red" maw={420}>
-        From the repo root run <code>npm run dev</code>, then open the URL it
-        prints (usually <code>http://127.0.0.1:5173</code>). That one process
-        serves both the UI and <code>/api/extract-text</code>.
+        From the repo root run <code>npm run dev</code>, then open{" "}
+        <code>http://localhost:5173</code> (stick to one hostname). That one
+        process serves both the UI and <code>/api/extract-text</code>.
       </Text>
     </Group>
   );

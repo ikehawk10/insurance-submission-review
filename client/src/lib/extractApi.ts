@@ -11,7 +11,7 @@ export type ExtractErrorBody = {
 };
 
 const API_DOWN_HINT =
-  "API is not reachable. From the repo root run `npm run dev` and open the URL it prints (usually http://127.0.0.1:5173). That single command serves the UI and API together.";
+  "API is not reachable. From the repo root run `npm run dev` and open http://localhost:5173 (use one hostname only). That single command serves the UI and API together.";
 
 async function readApiJson<T>(response: Response): Promise<T> {
   const contentType = response.headers.get("content-type") ?? "";

@@ -8,7 +8,8 @@ const repoRoot = path.resolve(__dirname, "../..");
 const clientRoot = path.join(repoRoot, "client");
 
 const PORT = Number(process.env.PORT) || 5173;
-const HOST = process.env.HOST || "127.0.0.1";
+/** Listen on all interfaces so both localhost and 127.0.0.1 hit this process. */
+const HOST = process.env.HOST || "0.0.0.0";
 
 /**
  * Unified local dev server: API + Vite client on one origin.
@@ -31,7 +32,10 @@ async function main() {
   app.use(vite.middlewares);
 
   app.listen(PORT, HOST, () => {
-    console.log(`App listening on http://${HOST}:${PORT}`);
+    console.log(`App listening on http://127.0.0.1:${PORT} and http://localhost:${PORT}`);
+    console.log(
+      "Use one hostname consistently (IndexedDB history is not shared across localhost vs 127.0.0.1).",
+    );
     console.log("API and Vite share this origin — uploads use /api/extract-text");
   });
 }
