@@ -62,10 +62,11 @@ code {
   font-size: 1.05rem;
 }
 
-.review {
-  margin-top: 2.75rem;
+.upload {
+  margin-top: 2.5rem;
 }
 
+.upload-intro h2,
 .review-intro h2 {
   margin: 0 0 0.4rem;
   font-size: 1rem;
@@ -73,6 +74,102 @@ code {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
+}
+
+.upload-intro p {
+  margin: 0 0 1.25rem;
+  color: var(--muted);
+  font-size: 0.98rem;
+}
+
+.upload-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem 1rem;
+  align-items: end;
+}
+
+.file-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.file-label input {
+  font: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--ink);
+}
+
+.upload-form button {
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.95rem;
+  padding: 0.55rem 1.1rem;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #f7fffc;
+  cursor: pointer;
+}
+
+.upload-form button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.upload-error {
+  margin: 1rem 0 0;
+  color: var(--err);
+}
+
+.page-text-results {
+  margin-top: 1.25rem;
+}
+
+.page-text-summary {
+  margin: 0 0 0.75rem;
+  color: var(--ok);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.9rem;
+}
+
+.page-text-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.page-text-list h3 {
+  margin: 0 0 0.4rem;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.page-text-list pre {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, monospace;
+  font-size: 0.85rem;
+  max-height: 14rem;
+  overflow: auto;
+}
+
+.review {
+  margin-top: 2.75rem;
 }
 
 .review-intro p {
