@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "dev:app": "tsx watch src/devApp.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "smoke:llm": "tsx scripts/smoke-llm-extract.ts"
@@ -23,7 +24,10 @@
     "@types/express": "^5.0.0",
     "@types/multer": "^2.3.0",
     "@types/node": "^22.10.5",
+    "@vitejs/plugin-react": "^4.3.4",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "vite": "^6.0.7"
   }
 }
+

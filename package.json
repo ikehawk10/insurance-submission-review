@@ -9,13 +9,16 @@
     "shared"
   ],
   "scripts": {
-    "dev": "concurrently -n server,client -c green,cyan \"npm run dev:server\" \"npm run dev:client\"",
+    "dev": "npm run dev:app --workspace=server",
+    "dev:app": "npm run dev:app --workspace=server",
     "dev:client": "npm run dev --workspace=client",
     "dev:server": "npm run dev --workspace=server",
+    "dev:split": "concurrently -n server,client -c green,cyan \"npm run dev:server\" \"npm run dev:client\"",
     "build": "npm run build --workspace=client && npm run build --workspace=server",
     "start": "npm run start --workspace=server",
     "smoke:llm": "npm run smoke:llm --workspace=server"
   },
+
 
   "devDependencies": {
     "concurrently": "^9.1.2"

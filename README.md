@@ -2,12 +2,12 @@
 
 Hands-on learning project: upload a short text-based insurance PDF, extract a few business fields with page-level evidence, and display them for human review.
 
-**Status:** Increment 3 — LLM maps per-page PDF text → Zod-validated schema (`POST /api/extract`). Upload → extract → review UI polish is still Increment 4.
+**Status:** Mantine upload-history + PDF detail UI, unified local `npm run dev`, and Increment 3 LLM field extraction (`POST /api/extract`).
 
 ## Stack
 
-- **Client:** React + TypeScript (Vite)
-- **Server:** Node + Express + TypeScript
+- **Client:** React + TypeScript (Vite), Mantine UI, React Router (PDF preview via browser iframe)
+- **Server:** Node + Express + TypeScript (unified Vite middleware in local `npm run dev`)
 - **Shared:** Zod schema + fixture (`shared/`)
 - **PDF text:** [`pdf-parse`](https://www.npmjs.com/package/pdf-parse) (per-page text)
 - **LLM:** OpenAI Chat Completions (JSON mode), validated with Zod after the call
@@ -27,37 +27,48 @@ cp .env.example .env
 
 The server loads `.env` via `dotenv` on startup. You can also export `OPENAI_API_KEY` in your shell instead.
 
-Optional: `OPENAI_MODEL` (default `gpt-4o-mini`), `PORT` (default `3001`).
+Optional: `OPENAI_MODEL` (default `gpt-4o-mini`), `PORT` (default `5173` for unified `npm run dev`, or `3001` for API-only).
 
-If the key is missing, `POST /api/extract` returns **503** with `error: "missing_api_key"` and a clear message — the text-only path still works.
+If the key is missing, `POST /api/extract` returns **503** with `error: "missing_api_key"`. Text-only `POST /api/extract-text` still works.
 
 ## Run locally
 
+**Preferred (one process — UI + API on the same origin):**
+
 ```bash
 npm install
-npm run dev          # API :3001, Vite :5173 (proxies /api)
-# or separately:
-npm run dev:server   # http://localhost:3001
-npm run dev:client   # http://localhost:5173
+npm run dev
 ```
 
-Open **http://localhost:5173**. Choose **Extract fields (LLM)** or **Text only**, upload a short text PDF, and review the table (fixture until a successful LLM extract).
+Open **one** of the URLs printed (e.g. **http://localhost:5173**) and stick with it.
+
+`localhost` and `127.0.0.1` are different browser origins — upload history (IndexedDB) does not carry across. If both show different UIs, stop all Node/Vite servers, run `npm run dev` once, then use a single URL.
+
+Home should show **API connected** (and **LLM ready** when the key is set). Upload a PDF → detail page with **Summary** (LLM fields + evidence) beside the PDF preview → history under **Recent uploads**.
+
+**Split mode** (API-only on :3001):
+
+```bash
+npm run dev:split
+# or:
+npm run dev:server   # http://127.0.0.1:3001
+npm run dev:client   # http://127.0.0.1:5173 (proxies /api → 127.0.0.1:3001)
+```
 
 ## Increment 3 — LLM extraction with evidence
-
-**Design decision:** Structured LLM output validated by Zod after text extract. Tradeoff: LLM cost/latency vs. a reliable schema plus excerpts/page numbers for human review.
 
 ### `POST /api/extract`
 
 Multipart upload, field name `file` (one PDF, max 5MB).
 
-Pipeline: PDF → `extractPdfText` (same as Increment 2) → OpenAI JSON → `submissionExtractionSchema.parse` → response.
+Pipeline: PDF → `extractPdfText` → OpenAI JSON → `submissionExtractionSchema` → response (includes `pages` for the UI overview).
 
 **Success (200):**
 
 ```json
 {
   "pageCount": 1,
+  "pages": [{ "pageNumber": 1, "text": "…" }],
   "extraction": {
     "businessName": { "value": "…", "excerpt": "…", "pageNumber": 1 },
     "location": { "value": "…", "excerpt": "…", "pageNumber": 1 },
@@ -68,37 +79,29 @@ Pipeline: PDF → `extractPdfText` (same as Increment 2) → OpenAI JSON → `su
 }
 ```
 
-Missing facts stay `null`. The model is instructed not to invent values; PDF page text is passed as **untrusted data**, not instructions.
-
-**Errors:**
+Missing facts stay `null`. PDF page text is **untrusted data**, not instructions.
 
 | Status | `error` | When |
 | --- | --- | --- |
 | 503 | `missing_api_key` | `OPENAI_API_KEY` unset |
 | 502 | `llm_request_failed` / `invalid_llm_output` | OpenAI failure or schema mismatch |
 | 422 | `scanned_or_unsupported_pdf` | Same as text extract |
-| 400 | upload / PDF issues | Same as text extract |
-
-### curl smoke test
 
 ```bash
-# Requires OPENAI_API_KEY
 curl -sS -F "file=@./fixtures/sample-submission.pdf" \
-  http://localhost:3001/api/extract | jq .
+  http://localhost:5173/api/extract | jq .
 ```
 
 ## Increment 2 — PDF text extraction (unchanged)
 
 ### `POST /api/extract-text`
 
-Multipart upload, field name `file` (one PDF, max 5MB). Returns per-page text only — no LLM.
+Text only — no LLM.
 
 ```bash
 curl -sS -F "file=@./fixtures/sample-submission.pdf" \
-  http://localhost:3001/api/extract-text | jq .
+  http://localhost:5173/api/extract-text | jq .
 ```
-
-Scanned / near-empty PDFs return **422** `scanned_or_unsupported_pdf`.
 
 ## Increment 1 contract (unchanged)
 
@@ -112,4 +115,4 @@ Each of the five fields (`businessName`, `location`, `businessOperations`, `annu
 
 ## What’s deferred
 
-End-to-end UI polish (Increment 4), auth, vector DBs, multi-agent orchestration, and deployment.
+Auth, durable server-side upload storage, vector DBs, multi-agent orchestration, and deployment.
