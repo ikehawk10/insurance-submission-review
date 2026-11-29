@@ -2,19 +2,34 @@
 
 Hands-on learning project: upload a short text-based insurance PDF, extract a few business fields with page-level evidence, and display them for human review.
 
-**Status:** Upload history + PDF detail UI (Mantine). PDF text extraction via `POST /api/extract-text`. Structured field mapping still uses the Increment 1 fixture until LLM extraction lands.
+**Status:** Mantine upload-history + PDF detail UI, unified local `npm run dev`, and Increment 3 LLM field extraction (`POST /api/extract`).
 
 ## Stack
 
 - **Client:** React + TypeScript (Vite), Mantine UI, React Router (PDF preview via browser iframe)
-- **Server:** Node + Express + TypeScript
+- **Server:** Node + Express + TypeScript (unified Vite middleware in local `npm run dev`)
 - **Shared:** Zod schema + fixture (`shared/`)
 - **PDF text:** [`pdf-parse`](https://www.npmjs.com/package/pdf-parse) (per-page text)
+- **LLM:** OpenAI Chat Completions (JSON mode), validated with Zod after the call
 - **Monorepo:** npm workspaces (`client/`, `server/`, `shared/`)
 
 ## Prerequisites
 
 - Node.js 20+
+- An OpenAI API key for field extraction (`OPENAI_API_KEY`)
+
+## Environment setup
+
+```bash
+cp .env.example .env
+# Edit .env and set OPENAI_API_KEY=sk-...
+```
+
+The server loads `.env` via `dotenv` on startup. You can also export `OPENAI_API_KEY` in your shell instead.
+
+Optional: `OPENAI_MODEL` (default `gpt-4o-mini`), `PORT` (default `5173` for unified `npm run dev`, or `3001` for API-only).
+
+If the key is missing, `POST /api/extract` returns **503** with `error: "missing_api_key"`. Text-only `POST /api/extract-text` still works.
 
 ## Run locally
 
@@ -25,11 +40,13 @@ npm install
 npm run dev
 ```
 
-Open **one** of the URLs printed in the terminal (e.g. **http://localhost:5173**) and stick with it.
+Open **one** of the URLs printed (e.g. **http://localhost:5173**) and stick with it.
 
-`localhost` and `127.0.0.1` are different browser origins — upload history (IndexedDB) does not carry across. If both show different UIs, you likely still have an older Vite process on one hostname: stop all Node/Vite servers, run `npm run dev` once, then use a single URL.
+`localhost` and `127.0.0.1` are different browser origins — upload history (IndexedDB) does not carry across. If both show different UIs, stop all Node/Vite servers, run `npm run dev` once, then use a single URL.
 
-**Split mode** (only if you need API-only on :3001):
+Home should show **API connected** (and **LLM ready** when the key is set). Upload a PDF → detail page with **Summary** (LLM fields + evidence) beside the PDF preview → history under **Recent uploads**.
+
+**Split mode** (API-only on :3001):
 
 ```bash
 npm run dev:split
@@ -38,26 +55,55 @@ npm run dev:server   # http://127.0.0.1:3001
 npm run dev:client   # http://127.0.0.1:5173 (proxies /api → 127.0.0.1:3001)
 ```
 
-### In the UI
+## Increment 3 — LLM extraction with evidence
 
-1. Confirm home shows **API connected**
-2. Click **Upload a new PDF**
-3. Open the detail page (**Summary** + PDF preview)
-4. Return home — the file appears under **Recent uploads**
+### `POST /api/extract`
 
-History and PDF bytes live in **browser IndexedDB** (last 20 uploads).
+Multipart upload, field name `file` (one PDF, max 5MB).
 
-## API — `POST /api/extract-text`
+Pipeline: PDF → `extractPdfText` → OpenAI JSON → `submissionExtractionSchema` → response (includes `pages` for the UI overview).
 
-Multipart upload, field name `file` (one PDF, max 5MB). Returns per-page text, or `422` for scanned/unsupported PDFs. PDF contents are treated as **untrusted data**, not instructions.
+**Success (200):**
 
-```bash
-curl -sS -F "file=@./path/to/sample.pdf" http://127.0.0.1:3001/api/extract-text | jq .
-# or against the unified dev server:
-curl -sS -F "file=@./path/to/sample.pdf" http://127.0.0.1:5173/api/extract-text | jq .
+```json
+{
+  "pageCount": 1,
+  "pages": [{ "pageNumber": 1, "text": "…" }],
+  "extraction": {
+    "businessName": { "value": "…", "excerpt": "…", "pageNumber": 1 },
+    "location": { "value": "…", "excerpt": "…", "pageNumber": 1 },
+    "businessOperations": { "value": "…", "excerpt": "…", "pageNumber": 1 },
+    "annualRevenue": { "value": 12500000, "excerpt": "…", "pageNumber": 1 },
+    "employeeCount": { "value": null, "excerpt": null, "pageNumber": null }
+  }
+}
 ```
 
-## Extraction schema (Increment 1)
+Missing facts stay `null`. PDF page text is **untrusted data**, not instructions.
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 503 | `missing_api_key` | `OPENAI_API_KEY` unset |
+| 502 | `llm_request_failed` / `invalid_llm_output` | OpenAI failure or schema mismatch |
+| 422 | `scanned_or_unsupported_pdf` | Same as text extract |
+
+```bash
+curl -sS -F "file=@./fixtures/sample-submission.pdf" \
+  http://localhost:5173/api/extract | jq .
+```
+
+## Increment 2 — PDF text extraction (unchanged)
+
+### `POST /api/extract-text`
+
+Text only — no LLM.
+
+```bash
+curl -sS -F "file=@./fixtures/sample-submission.pdf" \
+  http://localhost:5173/api/extract-text | jq .
+```
+
+## Increment 1 contract (unchanged)
 
 Each of the five fields (`businessName`, `location`, `businessOperations`, `annualRevenue`, `employeeCount`) is:
 
@@ -67,8 +113,6 @@ Each of the five fields (`businessName`, `location`, `businessOperations`, `annu
 | `excerpt` | `string \| null` |
 | `pageNumber` | `number \| null` |
 
-Missing facts stay `null`. Detail **Summary** content overview uses real extracted page text; the structured field table still shows the shared fixture until Increment 3 (LLM).
-
 ## What’s deferred
 
-LLM field extraction (real summary mapping), durable server-side upload storage, auth, vector DBs, multi-agent orchestration, and deployment.
+Auth, durable server-side upload storage, vector DBs, multi-agent orchestration, and deployment.

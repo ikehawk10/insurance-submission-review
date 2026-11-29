@@ -11,6 +11,7 @@ import {
   EXTRACTION_FIELD_META,
   submissionExtractionFixture,
   type ExtractedField,
+  type SubmissionExtraction,
 } from "@insurance-submission-review/shared";
 import type { SubmissionRecord } from "../types";
 
@@ -28,7 +29,7 @@ function contentOverview(record: SubmissionRecord): string {
   if (record.status === "failed") {
     return (
       record.errorMessage ??
-      "Text could not be extracted from this PDF, so no content review is available yet."
+      "Extraction failed for this PDF, so no content review is available yet."
     );
   }
 
@@ -50,28 +51,47 @@ function contentOverview(record: SubmissionRecord): string {
   } (~${words.toLocaleString("en-US")} words). Preview: “${preview}${ellipsis}”`;
 }
 
+function reviewDataFor(record: SubmissionRecord): {
+  data: SubmissionExtraction;
+  fromLlm: boolean;
+} {
+  if (record.extraction) {
+    return { data: record.extraction, fromLlm: true };
+  }
+  return { data: submissionExtractionFixture, fromLlm: false };
+}
+
 type SummaryReviewProps = {
   record: SubmissionRecord;
 };
 
 /**
  * Summary of PDF contents for human review.
- * Structured fields still use the Increment 1 fixture until Increment 3 (LLM).
- * Content overview uses real extracted page text from Increment 2.
+ * Field table uses Zod-validated LLM extraction when present; otherwise fixture.
  */
 export function SummaryReview({ record }: SummaryReviewProps) {
+  const { data, fromLlm } = reviewDataFor(record);
+
   return (
     <Stack gap="lg" className="summary-panel">
       <div>
         <Group gap="sm" mb={6}>
           <Title order={2}>Summary</Title>
-          <Badge color={record.status === "ready" ? "lagoon" : "red"} variant="light">
-            {record.status === "ready" ? "Text extracted" : "Extraction failed"}
+          <Badge
+            color={record.status === "ready" ? "lagoon" : "red"}
+            variant="light"
+          >
+            {record.status === "ready"
+              ? fromLlm
+                ? "LLM extracted"
+                : "Text only"
+              : "Extraction failed"}
           </Badge>
         </Group>
         <Text c="dimmed" size="sm">
-          Content overview from extracted PDF text. Structured business fields
-          below are still the shared fixture until LLM mapping lands.
+          {fromLlm
+            ? "Zod-validated LLM field mapping with page evidence. Verify values against excerpts before trusting them."
+            : "No LLM extraction on this record — showing the shared fixture for field layout. Re-upload with OPENAI_API_KEY configured to fill real values."}
         </Text>
       </div>
 
@@ -83,7 +103,7 @@ export function SummaryReview({ record }: SummaryReviewProps) {
 
       <div>
         <Title order={3} mb="sm">
-          Field review
+          Field review {fromLlm ? "(from PDF)" : "(fixture)"}
         </Title>
         <Table.ScrollContainer minWidth={480}>
           <Table striped highlightOnHover withTableBorder verticalSpacing="sm">
@@ -96,7 +116,7 @@ export function SummaryReview({ record }: SummaryReviewProps) {
             </Table.Thead>
             <Table.Tbody>
               {EXTRACTION_FIELD_META.map(({ key, label }) => {
-                const field = submissionExtractionFixture[key];
+                const field = data[key];
                 const missing = field.value === null;
                 return (
                   <Table.Tr key={key} bg={missing ? "slate.0" : undefined}>

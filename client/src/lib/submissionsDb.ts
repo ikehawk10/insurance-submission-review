@@ -28,17 +28,26 @@ function getDb() {
   return dbPromise;
 }
 
+function normalize(record: SubmissionRecord): SubmissionRecord {
+  return {
+    ...record,
+    pages: record.pages ?? [],
+    extraction: record.extraction ?? null,
+  };
+}
+
 export async function listSubmissions(): Promise<SubmissionRecord[]> {
   const db = await getDb();
   const all = await db.getAllFromIndex(STORE, "by-uploadedAt");
-  return all.reverse().slice(0, MAX_HISTORY);
+  return all.reverse().slice(0, MAX_HISTORY).map(normalize);
 }
 
 export async function getSubmission(
   id: string,
 ): Promise<SubmissionRecord | undefined> {
   const db = await getDb();
-  return db.get(STORE, id);
+  const record = await db.get(STORE, id);
+  return record ? normalize(record) : undefined;
 }
 
 export async function saveSubmission(

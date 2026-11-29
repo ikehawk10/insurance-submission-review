@@ -1,3 +1,5 @@
+import type { SubmissionExtraction } from "@insurance-submission-review/shared";
+
 export type PdfPageText = {
   pageNumber: number;
   text: string;
@@ -16,5 +18,7 @@ export type SubmissionRecord = {
   status: SubmissionStatus;
   pageCount: number | null;
   pages: PdfPageText[];
+  /** Zod-validated LLM extraction when upload used POST /api/extract. */
+  extraction: SubmissionExtraction | null;
   errorMessage: string | null;
 };

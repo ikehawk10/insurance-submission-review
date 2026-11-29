@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Button, FileButton, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useNavigate } from "react-router-dom";
-import { extractPdfText } from "../lib/extractApi";
+import { extractSubmissionFields } from "../lib/extractApi";
 import {
   createSubmissionId,
   saveSubmission,
@@ -14,7 +14,6 @@ type UploadPdfButtonProps = {
   size?: "sm" | "md" | "lg";
   fullWidth?: boolean;
 };
-
 
 export function UploadPdfButton({
   onUploaded,
@@ -35,7 +34,7 @@ export function UploadPdfButton({
     const uploadedAt = new Date().toISOString();
 
     try {
-      const extracted = await extractPdfText(file);
+      const extracted = await extractSubmissionFields(file);
       const record: SubmissionRecord = {
         id,
         fileName: file.name,
@@ -46,6 +45,7 @@ export function UploadPdfButton({
         status: "ready",
         pageCount: extracted.pageCount,
         pages: extracted.pages,
+        extraction: extracted.extraction,
         errorMessage: null,
       };
       await saveSubmission(record);
@@ -69,13 +69,14 @@ export function UploadPdfButton({
         status: "failed",
         pageCount: null,
         pages: [],
+        extraction: null,
         errorMessage: message,
       };
       await saveSubmission(record);
       onUploaded?.(record);
       notifications.show({
         color: "red",
-        title: "Could not extract text",
+        title: "Could not extract submission",
         message,
       });
       navigate(`/submissions/${id}`);
@@ -101,7 +102,7 @@ export function UploadPdfButton({
           loaderProps={{ type: "dots" }}
           className="upload-cta"
         >
-          {busy ? "Uploading…" : "Upload a new PDF"}
+          {busy ? "Extracting…" : "Upload a new PDF"}
         </Button>
       )}
     </FileButton>
@@ -111,8 +112,9 @@ export function UploadPdfButton({
 export function UploadHint() {
   return (
     <Text size="sm" c="dimmed">
-      Text-based PDFs up to 5MB. Scanned or empty files are kept in history with
-      an error explanation.
+      Text-based PDFs up to 5MB. Requires <code>OPENAI_API_KEY</code> for field
+      extraction. Scanned or empty files stay in history with an error
+      explanation.
     </Text>
   );
 }

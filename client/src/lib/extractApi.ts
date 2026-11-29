@@ -1,13 +1,25 @@
+import type { SubmissionExtraction } from "@insurance-submission-review/shared";
 import type { PdfPageText } from "../types";
 
-export type ExtractSuccess = {
+export type ExtractTextSuccess = {
   pages: PdfPageText[];
   pageCount: number;
+};
+
+export type ExtractFieldsSuccess = {
+  pageCount: number;
+  pages: PdfPageText[];
+  extraction: SubmissionExtraction;
 };
 
 export type ExtractErrorBody = {
   error?: string;
   message?: string;
+};
+
+export type ApiHealth = {
+  ok: boolean;
+  llmConfigured: boolean;
 };
 
 const API_DOWN_HINT =
@@ -48,12 +60,15 @@ async function readApiJson<T>(response: Response): Promise<T> {
   }
 }
 
-export async function extractPdfText(file: File): Promise<ExtractSuccess> {
+/** Text extract + LLM field mapping (Increment 3). */
+export async function extractSubmissionFields(
+  file: File,
+): Promise<ExtractFieldsSuccess> {
   let response: Response;
   try {
     const body = new FormData();
     body.append("file", file);
-    response = await fetch("/api/extract-text", {
+    response = await fetch("/api/extract", {
       method: "POST",
       body,
     });
@@ -61,7 +76,9 @@ export async function extractPdfText(file: File): Promise<ExtractSuccess> {
     throw new Error(API_DOWN_HINT);
   }
 
-  const payload = await readApiJson<ExtractSuccess | ExtractErrorBody>(response);
+  const payload = await readApiJson<ExtractFieldsSuccess | ExtractErrorBody>(
+    response,
+  );
 
   if (!response.ok) {
     const message =
@@ -71,18 +88,24 @@ export async function extractPdfText(file: File): Promise<ExtractSuccess> {
     throw new Error(message);
   }
 
-  return payload as ExtractSuccess;
+  return payload as ExtractFieldsSuccess;
 }
 
-export async function checkApiHealth(): Promise<boolean> {
+export async function checkApiHealth(): Promise<ApiHealth> {
   try {
     const response = await fetch("/api/health");
     if (!response.ok) {
-      return false;
+      return { ok: false, llmConfigured: false };
     }
-    const payload = await readApiJson<{ ok?: boolean }>(response);
-    return payload.ok === true;
+    const payload = await readApiJson<{
+      ok?: boolean;
+      llmConfigured?: boolean;
+    }>(response);
+    return {
+      ok: payload.ok === true,
+      llmConfigured: payload.llmConfigured === true,
+    };
   } catch {
-    return false;
+    return { ok: false, llmConfigured: false };
   }
 }
