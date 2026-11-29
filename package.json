@@ -5,7 +5,8 @@
   "description": "Insurance Submission Review Assistant — extract structured fields from short text PDFs for human review",
   "workspaces": [
     "client",
-    "server"
+    "server",
+    "shared"
   ],
   "scripts": {
     "dev": "concurrently -n server,client -c green,cyan \"npm run dev:server\" \"npm run dev:client\"",
@@ -14,6 +15,7 @@
     "build": "npm run build --workspace=client && npm run build --workspace=server",
     "start": "npm run start --workspace=server"
   },
+
   "devDependencies": {
     "concurrently": "^9.1.2"
   },
