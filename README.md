@@ -44,7 +44,9 @@ Open **one** of the URLs printed (e.g. **http://localhost:5173**) and stick with
 
 `localhost` and `127.0.0.1` are different browser origins — upload history (IndexedDB) does not carry across. If both show different UIs, stop all Node/Vite servers, run `npm run dev` once, then use a single URL.
 
-Home should show **API connected** (and **LLM ready** when the key is set). Upload a PDF → detail page with **Summary** (LLM fields + evidence) beside the PDF preview → history under **Recent uploads**.
+Home should show **API connected** (and **LLM ready** when the key is set). Upload up to **five PDFs** at once → each file calls `POST /api/extract` separately (one failure does not cancel the rest) → history under **Recent uploads** → open any row for **Summary** + PDF preview.
+
+**Bulk upload design:** the UI multi-selects up to 5 files and runs **per-file** `/api/extract` calls. There is no multi-file server endpoint — keeps the API contract one-PDF-per-request with honest per-file errors.
 
 **Split mode** (API-only on :3001):
 

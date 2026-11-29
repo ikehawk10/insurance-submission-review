@@ -20,6 +20,22 @@ function handleMulterError(multerErr: unknown, res: Response): boolean {
       });
       return true;
     }
+    if (multerErr.code === "LIMIT_UNEXPECTED_FILE") {
+      res.status(400).json({
+        error: "too_many_files",
+        message:
+          'This endpoint accepts one PDF per request (multipart field "file"). For multiple PDFs, call the endpoint once per file (the UI allows up to 5).',
+      });
+      return true;
+    }
+    if (multerErr.code === "LIMIT_FILE_COUNT") {
+      res.status(400).json({
+        error: "too_many_files",
+        message:
+          "This endpoint accepts one PDF per request. For multiple PDFs, call the endpoint once per file (the UI allows up to 5).",
+      });
+      return true;
+    }
     res.status(400).json({
       error: "upload_error",
       message: multerErr.message,

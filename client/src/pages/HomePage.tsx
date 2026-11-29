@@ -34,8 +34,9 @@ export function HomePage() {
             Review submissions with evidence, not guesswork.
           </Title>
           <Text className="hero-lede" maw={520}>
-            Upload a short text PDF, keep a local history of recent files, and
-            open any submission to read the document beside its content summary.
+            Upload up to five short text PDFs at once, keep a local history of
+            recent files, and open any submission to read the document beside
+            its content summary.
           </Text>
           <Stack gap="sm" mt="xl" align="flex-start">
             <ApiStatus />

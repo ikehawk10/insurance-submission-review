@@ -2,18 +2,67 @@ import { useRef, useState } from "react";
 import { Button, FileButton, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useNavigate } from "react-router-dom";
-import { extractSubmissionFields } from "../lib/extractApi";
 import {
-  createSubmissionId,
-  saveSubmission,
-} from "../lib/submissionsDb";
+  isPdfFile,
+  MAX_BULK_PDF_UPLOADS,
+} from "../lib/uploadLimits";
+import {
+  uploadOneSubmission,
+  type UploadFileResult,
+} from "../lib/uploadSubmission";
 import type { SubmissionRecord } from "../types";
 
 type UploadPdfButtonProps = {
-  onUploaded?: (record: SubmissionRecord) => void;
+  onUploaded?: (records: SubmissionRecord[]) => void;
   size?: "sm" | "md" | "lg";
   fullWidth?: boolean;
 };
+
+function summarizeBatch(results: UploadFileResult[]): {
+  title: string;
+  message: string;
+  color: string;
+} {
+  const ok = results.filter((r) => r.ok);
+  const failed = results.filter((r) => !r.ok);
+
+  if (failed.length === 0) {
+    return {
+      color: "lagoon",
+      title:
+        ok.length === 1 ? "PDF uploaded" : `${ok.length} PDFs uploaded`,
+      message:
+        ok.length === 1
+          ? `${ok[0].fileName} is ready for review.`
+          : `All ${ok.length} files are ready for review.`,
+    };
+  }
+
+  if (ok.length === 0) {
+    const firstError = failed[0]?.record.errorMessage;
+    return {
+      color: "red",
+      title:
+        failed.length === 1
+          ? "Could not extract submission"
+          : `All ${failed.length} uploads failed`,
+      message:
+        failed.length === 1
+          ? (firstError ?? "Upload failed.")
+          : failed
+              .map((r) => `${r.fileName}: ${r.record.errorMessage ?? "failed"}`)
+              .join(" · "),
+    };
+  }
+
+  return {
+    color: "yellow",
+    title: `${ok.length} succeeded, ${failed.length} failed`,
+    message: failed
+      .map((r) => `${r.fileName}: ${r.record.errorMessage ?? "failed"}`)
+      .join(" · "),
+  };
+}
 
 export function UploadPdfButton({
   onUploaded,
@@ -22,66 +71,68 @@ export function UploadPdfButton({
 }: UploadPdfButtonProps) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+  const [progressLabel, setProgressLabel] = useState<string | null>(null);
   const resetRef = useRef<() => void>(null);
 
-  async function handleFile(file: File | null) {
-    if (!file) {
+  async function handleFiles(files: File[] | null) {
+    if (!files || files.length === 0) {
+      return;
+    }
+
+    if (files.length > MAX_BULK_PDF_UPLOADS) {
+      notifications.show({
+        color: "red",
+        title: "Too many files",
+        message: `You can upload at most ${MAX_BULK_PDF_UPLOADS} PDFs at a time. You selected ${files.length}.`,
+      });
+      resetRef.current?.();
+      return;
+    }
+
+    const nonPdf = files.filter((f) => !isPdfFile(f));
+    if (nonPdf.length > 0) {
+      notifications.show({
+        color: "red",
+        title: "Only PDF files are accepted",
+        message: `Not a PDF: ${nonPdf.map((f) => f.name).join(", ")}`,
+      });
+      resetRef.current?.();
       return;
     }
 
     setBusy(true);
-    const id = createSubmissionId();
-    const uploadedAt = new Date().toISOString();
+    const results: UploadFileResult[] = [];
 
     try {
-      const extracted = await extractSubmissionFields(file);
-      const record: SubmissionRecord = {
-        id,
-        fileName: file.name,
-        uploadedAt,
-        fileSize: file.size,
-        mimeType: file.type || "application/pdf",
-        pdfBlob: file,
-        status: "ready",
-        pageCount: extracted.pageCount,
-        pages: extracted.pages,
-        extraction: extracted.extraction,
-        errorMessage: null,
-      };
-      await saveSubmission(record);
-      onUploaded?.(record);
+      // Sequential: one /api/extract call per file so a failure cannot abort others,
+      // and we avoid slamming the LLM with parallel requests.
+      for (let i = 0; i < files.length; i += 1) {
+        const file = files[i];
+        setProgressLabel(
+          files.length === 1
+            ? "Extracting…"
+            : `Extracting ${i + 1} of ${files.length}…`,
+        );
+        results.push(await uploadOneSubmission(file));
+      }
+
+      const records = results.map((r) => r.record);
+      onUploaded?.(records);
+
+      const summary = summarizeBatch(results);
       notifications.show({
-        color: "lagoon",
-        title: "PDF uploaded",
-        message: `${file.name} is ready for review.`,
+        color: summary.color,
+        title: summary.title,
+        message: summary.message,
       });
-      navigate(`/submissions/${id}`);
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Upload failed unexpectedly.";
-      const record: SubmissionRecord = {
-        id,
-        fileName: file.name,
-        uploadedAt,
-        fileSize: file.size,
-        mimeType: file.type || "application/pdf",
-        pdfBlob: file,
-        status: "failed",
-        pageCount: null,
-        pages: [],
-        extraction: null,
-        errorMessage: message,
-      };
-      await saveSubmission(record);
-      onUploaded?.(record);
-      notifications.show({
-        color: "red",
-        title: "Could not extract submission",
-        message,
-      });
-      navigate(`/submissions/${id}`);
+
+      // Single file → detail (existing UX). Batch → stay on home so history shows all.
+      if (files.length === 1 && results[0]) {
+        navigate(`/submissions/${results[0].record.id}`);
+      }
     } finally {
       setBusy(false);
+      setProgressLabel(null);
       resetRef.current?.();
     }
   }
@@ -89,8 +140,9 @@ export function UploadPdfButton({
   return (
     <FileButton
       resetRef={resetRef}
-      onChange={handleFile}
+      onChange={handleFiles}
       accept="application/pdf,.pdf"
+      multiple
       disabled={busy}
     >
       {(props) => (
@@ -102,7 +154,9 @@ export function UploadPdfButton({
           loaderProps={{ type: "dots" }}
           className="upload-cta"
         >
-          {busy ? "Extracting…" : "Upload a new PDF"}
+          {busy
+            ? (progressLabel ?? "Extracting…")
+            : "Upload PDFs"}
         </Button>
       )}
     </FileButton>
@@ -112,9 +166,10 @@ export function UploadPdfButton({
 export function UploadHint() {
   return (
     <Text size="sm" c="dimmed">
-      Text-based PDFs up to 5MB. Requires <code>OPENAI_API_KEY</code> for field
-      extraction. Scanned or empty files stay in history with an error
-      explanation.
+      Select up to {MAX_BULK_PDF_UPLOADS} text-based PDFs (5MB each). Requires{" "}
+      <code>OPENAI_API_KEY</code> for field extraction. Each file is processed
+      separately — one failure does not cancel the rest. Scanned or empty files
+      stay in history with an error explanation.
     </Text>
   );
 }
