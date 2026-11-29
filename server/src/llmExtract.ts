@@ -3,14 +3,21 @@ import {
   submissionExtractionSchema,
   type SubmissionExtraction,
 } from "@insurance-submission-review/shared";
+import {
+  getLlmProvider,
+  getOllamaModel,
+  getOllamaOpenAiBaseUrl,
+  getOpenAiApiKey,
+  getOpenAiModel,
+  type LlmProvider,
+} from "./llmConfig.js";
 import type { PdfPageText } from "./pdfExtract.js";
-
-/** Default model — override with OPENAI_MODEL if needed. */
-const DEFAULT_MODEL = "gpt-4o-mini";
 
 export class LlmExtractError extends Error {
   readonly code:
     | "missing_api_key"
+    | "ollama_unreachable"
+    | "ollama_model_missing"
     | "llm_request_failed"
     | "invalid_llm_output";
 
@@ -22,11 +29,6 @@ export class LlmExtractError extends Error {
     this.name = "LlmExtractError";
     this.code = code;
   }
-}
-
-function getApiKey(): string | undefined {
-  const key = process.env.OPENAI_API_KEY?.trim();
-  return key || undefined;
 }
 
 /**
@@ -81,29 +83,100 @@ export type ChatCompletionsClient = {
 };
 
 export type ExtractFieldsOptions = {
-  /** Injectable client for tests; defaults to OpenAI with OPENAI_API_KEY. */
+  /** Injectable client for tests; defaults to OpenAI or Ollama based on LLM_PROVIDER. */
   client?: ChatCompletionsClient;
+  /** Force provider in tests; defaults to getLlmProvider(). */
+  provider?: LlmProvider;
 };
 
+function createDefaultClient(provider: LlmProvider): ChatCompletionsClient {
+  if (provider === "ollama") {
+    return new OpenAI({
+      baseURL: getOllamaOpenAiBaseUrl(),
+      // Ollama ignores the key; the SDK still requires a non-empty string.
+      apiKey: "ollama",
+    });
+  }
+
+  const apiKey = getOpenAiApiKey();
+  if (!apiKey) {
+    throw new LlmExtractError(
+      "missing_api_key",
+      "OPENAI_API_KEY is not set. Add it to your environment or a local .env file (see README), then restart the server. Or set LLM_PROVIDER=ollama to use local Ollama.",
+    );
+  }
+  return new OpenAI({ apiKey });
+}
+
+function classifyProviderRequestError(
+  provider: LlmProvider,
+  err: unknown,
+): LlmExtractError {
+  const detail = err instanceof Error ? err.message : "Unknown LLM error";
+  const lower = detail.toLowerCase();
+
+  if (provider === "ollama") {
+    const connectionFailure =
+      lower.includes("econnrefused") ||
+      lower.includes("fetch failed") ||
+      lower.includes("network") ||
+      lower.includes("enotfound") ||
+      lower.includes("etimedout") ||
+      lower.includes("econnreset") ||
+      lower.includes("connect");
+
+    if (connectionFailure) {
+      return new LlmExtractError(
+        "ollama_unreachable",
+        `Cannot reach Ollama at ${getOllamaOpenAiBaseUrl()} (${detail}). Start Ollama (e.g. \`ollama serve\`) and retry.`,
+      );
+    }
+
+    if (
+      lower.includes("not found") ||
+      lower.includes("does not exist") ||
+      (lower.includes("model") && lower.includes("pull"))
+    ) {
+      const model = getOllamaModel();
+      return new LlmExtractError(
+        "ollama_model_missing",
+        `Ollama model "${model}" is missing or unavailable (${detail}). Run: ollama pull ${model}`,
+      );
+    }
+
+    return new LlmExtractError(
+      "llm_request_failed",
+      `Ollama request failed: ${detail}`,
+    );
+  }
+
+  return new LlmExtractError(
+    "llm_request_failed",
+    `OpenAI request failed: ${detail}`,
+  );
+}
+
 /**
- * Map per-page PDF text to a validated SubmissionExtraction via OpenAI.
+ * Map per-page PDF text to a validated SubmissionExtraction via OpenAI or Ollama.
  * Validates the model output with Zod — never returns unvalidated shapes.
  */
 export async function extractFieldsWithLlm(
   pages: PdfPageText[],
   options: ExtractFieldsOptions = {},
 ): Promise<SubmissionExtraction> {
-  const apiKey = getApiKey();
-  if (!apiKey && !options.client) {
+  const provider = options.provider ?? getLlmProvider();
+
+  if (provider === "openai" && !getOpenAiApiKey() && !options.client) {
     throw new LlmExtractError(
       "missing_api_key",
-      "OPENAI_API_KEY is not set. Add it to your environment or a local .env file (see README), then restart the server.",
+      "OPENAI_API_KEY is not set. Add it to your environment or a local .env file (see README), then restart the server. Or set LLM_PROVIDER=ollama to use local Ollama.",
     );
   }
 
-  const model = process.env.OPENAI_MODEL?.trim() || DEFAULT_MODEL;
+  const model =
+    provider === "ollama" ? getOllamaModel() : getOpenAiModel();
   const client: ChatCompletionsClient =
-    options.client ?? new OpenAI({ apiKey: apiKey as string });
+    options.client ?? createDefaultClient(provider);
 
   let rawContent: string | null | undefined;
 
@@ -120,11 +193,10 @@ export async function extractFieldsWithLlm(
 
     rawContent = completion.choices[0]?.message?.content;
   } catch (err) {
-    const detail = err instanceof Error ? err.message : "Unknown OpenAI error";
-    throw new LlmExtractError(
-      "llm_request_failed",
-      `OpenAI request failed: ${detail}`,
-    );
+    if (err instanceof LlmExtractError) {
+      throw err;
+    }
+    throw classifyProviderRequestError(provider, err);
   }
 
   if (!rawContent) {
@@ -134,9 +206,12 @@ export async function extractFieldsWithLlm(
     );
   }
 
+  // Some local models wrap JSON in markdown fences despite instructions.
+  const normalized = stripMarkdownFences(rawContent);
+
   let parsedJson: unknown;
   try {
-    parsedJson = JSON.parse(rawContent);
+    parsedJson = JSON.parse(normalized);
   } catch {
     throw new LlmExtractError(
       "invalid_llm_output",
@@ -155,6 +230,13 @@ export async function extractFieldsWithLlm(
   }
 
   return sanitizeAgainstPages(validated.data, pages);
+}
+
+/** Tolerate ```json ... ``` wrappers common with local models. */
+function stripMarkdownFences(content: string): string {
+  const trimmed = content.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced ? fenced[1].trim() : trimmed;
 }
 
 /**

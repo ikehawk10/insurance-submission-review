@@ -1,6 +1,6 @@
 /**
  * Offline smoke test for Increment 3 LLM extract helpers.
- * Injects a mock OpenAI client — no network / API key required.
+ * Injects a mock OpenAI-compatible client — no network / API key / Ollama required.
  *
  * Run: npx tsx server/scripts/smoke-llm-extract.ts
  */
@@ -20,14 +20,14 @@ const pages = [
 
 function mockClient(
   content: string | null,
-  opts: { throwError?: boolean } = {},
+  opts: { throwError?: boolean; errorMessage?: string } = {},
 ): ChatCompletionsClient {
   return {
     chat: {
       completions: {
         create: async () => {
           if (opts.throwError) {
-            throw new Error("simulated network failure");
+            throw new Error(opts.errorMessage ?? "simulated network failure");
           }
           return {
             id: "mock",
@@ -83,10 +83,11 @@ const validPayload = {
   },
 };
 
-// 1) Missing API key
+// 1) Missing API key (openai provider)
 delete process.env.OPENAI_API_KEY;
+process.env.LLM_PROVIDER = "openai";
 await assert.rejects(
-  () => extractFieldsWithLlm(pages),
+  () => extractFieldsWithLlm(pages, { provider: "openai" }),
   (err: unknown) =>
     err instanceof LlmExtractError && err.code === "missing_api_key",
 );
@@ -94,6 +95,7 @@ await assert.rejects(
 // 2) Valid LLM JSON → Zod OK
 const ok = await extractFieldsWithLlm(pages, {
   client: mockClient(JSON.stringify(validPayload)),
+  provider: "openai",
 });
 assert.equal(ok.businessName.value, "Harborview Logistics LLC");
 assert.equal(ok.employeeCount.value, null);
@@ -111,6 +113,7 @@ const sanitized = await extractFieldsWithLlm(pages, {
       },
     }),
   ),
+  provider: "openai",
 });
 assert.equal(sanitized.location.pageNumber, null);
 assert.equal(sanitized.location.value, "Oakland, CA");
@@ -120,6 +123,7 @@ await assert.rejects(
   () =>
     extractFieldsWithLlm(pages, {
       client: mockClient(JSON.stringify({ businessName: "not-an-object" })),
+      provider: "openai",
     }),
   (err: unknown) =>
     err instanceof LlmExtractError && err.code === "invalid_llm_output",
@@ -130,9 +134,45 @@ await assert.rejects(
   () =>
     extractFieldsWithLlm(pages, {
       client: mockClient("{}", { throwError: true }),
+      provider: "openai",
     }),
   (err: unknown) =>
     err instanceof LlmExtractError && err.code === "llm_request_failed",
 );
+
+// 6) Ollama connection failure → ollama_unreachable
+await assert.rejects(
+  () =>
+    extractFieldsWithLlm(pages, {
+      client: mockClient("{}", {
+        throwError: true,
+        errorMessage: "fetch failed: connect ECONNREFUSED 127.0.0.1:11434",
+      }),
+      provider: "ollama",
+    }),
+  (err: unknown) =>
+    err instanceof LlmExtractError && err.code === "ollama_unreachable",
+);
+
+// 7) Ollama missing model → ollama_model_missing
+await assert.rejects(
+  () =>
+    extractFieldsWithLlm(pages, {
+      client: mockClient("{}", {
+        throwError: true,
+        errorMessage: "model \"llama3.2\" not found, try pulling it first",
+      }),
+      provider: "ollama",
+    }),
+  (err: unknown) =>
+    err instanceof LlmExtractError && err.code === "ollama_model_missing",
+);
+
+// 8) Markdown-fenced JSON (common with local models) still parses
+const fenced = await extractFieldsWithLlm(pages, {
+  client: mockClient("```json\n" + JSON.stringify(validPayload) + "\n```"),
+  provider: "ollama",
+});
+assert.equal(fenced.businessName.value, "Harborview Logistics LLC");
 
 console.log("smoke-llm-extract: all checks passed");

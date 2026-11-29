@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer as createViteServer } from "vite";
 import { createApp } from "./app.js";
+import { logLlmStartupStatus } from "./llmConfig.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../..");
@@ -46,11 +47,7 @@ async function main() {
     console.log(
       "API and Vite share this origin — uploads use /api/extract (LLM) and /api/extract-text",
     );
-    if (!process.env.OPENAI_API_KEY?.trim()) {
-      console.warn(
-        "OPENAI_API_KEY is not set — POST /api/extract will return 503 until configured.",
-      );
-    }
+    void logLlmStartupStatus();
   });
 }
 

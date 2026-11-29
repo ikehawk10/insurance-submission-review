@@ -2,7 +2,7 @@
 
 Hands-on learning project: upload a short text-based insurance PDF, extract a few business fields with page-level evidence, and display them for human review.
 
-**Status:** Mantine upload-history + PDF detail UI, unified local `npm run dev`, and Increment 3 LLM field extraction (`POST /api/extract`).
+**Status:** Mantine upload-history + PDF detail UI, unified local `npm run dev`, and Increment 3 LLM field extraction (`POST /api/extract`) with **OpenAI or local Ollama**.
 
 ## Stack
 
@@ -10,26 +10,63 @@ Hands-on learning project: upload a short text-based insurance PDF, extract a fe
 - **Server:** Node + Express + TypeScript (unified Vite middleware in local `npm run dev`)
 - **Shared:** Zod schema + fixture (`shared/`)
 - **PDF text:** [`pdf-parse`](https://www.npmjs.com/package/pdf-parse) (per-page text)
-- **LLM:** OpenAI Chat Completions (JSON mode), validated with Zod after the call
+- **LLM:** OpenAI Chat Completions API **or** [Ollama](https://ollama.com) (OpenAI-compatible `/v1`), validated with Zod after the call
 - **Monorepo:** npm workspaces (`client/`, `server/`, `shared/`)
 
 ## Prerequisites
 
 - Node.js 20+
-- An OpenAI API key for field extraction (`OPENAI_API_KEY`)
+- An LLM backend for field extraction:
+  - **Ollama (recommended when you have no API credits):** install Ollama and pull a model
+  - **OpenAI:** an `OPENAI_API_KEY` with available credits
 
 ## Environment setup
 
 ```bash
 cp .env.example .env
-# Edit .env and set OPENAI_API_KEY=sk-...
 ```
 
-The server loads `.env` via `dotenv` on startup. You can also export `OPENAI_API_KEY` in your shell instead.
+### Option A — Local Ollama (no OpenAI credits)
 
-Optional: `OPENAI_MODEL` (default `gpt-4o-mini`), `PORT` (default `5173` for unified `npm run dev`, or `3001` for API-only).
+1. Install Ollama from [https://ollama.com](https://ollama.com) and ensure it is running.
+2. Pull a model (default used by this app):
 
-If the key is missing, `POST /api/extract` returns **503** with `error: "missing_api_key"`. Text-only `POST /api/extract-text` still works.
+```bash
+ollama pull llama3.2
+```
+
+3. In `.env`:
+
+```bash
+LLM_PROVIDER=ollama
+# Optional overrides:
+# OLLAMA_BASE_URL=http://127.0.0.1:11434
+# OLLAMA_MODEL=llama3.2
+```
+
+4. Restart the app after changing env.
+
+### Option B — OpenAI
+
+```bash
+LLM_PROVIDER=openai
+OPENAI_API_KEY=sk-...
+# Optional: OPENAI_MODEL=gpt-4o-mini
+```
+
+If `LLM_PROVIDER` is unset: OpenAI is used when `OPENAI_API_KEY` is set; otherwise Ollama.
+
+The server loads `.env` via `dotenv` on startup. Optional: `PORT` (default `5173` for unified `npm run dev`, or `3001` for API-only).
+
+### When the LLM is not ready
+
+| Situation | `/api/health` + UI | `POST /api/extract` |
+| --- | --- | --- |
+| Ollama not running | `ollama_unreachable` / “Ollama offline” | **503** `ollama_unreachable` |
+| Model not pulled | `ollama_model_missing` | **503** `ollama_model_missing` |
+| OpenAI key missing | `missing_api_key` | **503** `missing_api_key` |
+
+Text-only `POST /api/extract-text` still works without an LLM.
 
 ## Run locally
 
@@ -44,7 +81,7 @@ Open **one** of the URLs printed (e.g. **http://localhost:5173**) and stick with
 
 `localhost` and `127.0.0.1` are different browser origins — upload history (IndexedDB) does not carry across. If both show different UIs, stop all Node/Vite servers, run `npm run dev` once, then use a single URL.
 
-Home should show **API connected** (and **LLM ready** when the key is set). Upload up to **five PDFs** at once → each file calls `POST /api/extract` separately (one failure does not cancel the rest) → history under **Recent uploads** → open any row for **Summary** + PDF preview.
+Home should show **API connected** and **Ollama ready** / **OpenAI ready** when the backend is configured. Upload up to **five PDFs** at once → each file calls `POST /api/extract` separately (one failure does not cancel the rest) → history under **Recent uploads** → open any row for **Summary** + PDF preview.
 
 **Bulk upload design:** the UI multi-selects up to 5 files and runs **per-file** `/api/extract` calls. There is no multi-file server endpoint — keeps the API contract one-PDF-per-request with honest per-file errors.
 
@@ -63,7 +100,7 @@ npm run dev:client   # http://127.0.0.1:5173 (proxies /api → 127.0.0.1:3001)
 
 Multipart upload, field name `file` (one PDF, max 5MB).
 
-Pipeline: PDF → `extractPdfText` → OpenAI JSON → `submissionExtractionSchema` → response (includes `pages` for the UI overview).
+Pipeline: PDF → `extractPdfText` → LLM JSON (OpenAI or Ollama) → `submissionExtractionSchema` → response (includes `pages` for the UI overview).
 
 **Success (200):**
 
@@ -85,8 +122,10 @@ Missing facts stay `null`. PDF page text is **untrusted data**, not instructions
 
 | Status | `error` | When |
 | --- | --- | --- |
-| 503 | `missing_api_key` | `OPENAI_API_KEY` unset |
-| 502 | `llm_request_failed` / `invalid_llm_output` | OpenAI failure or schema mismatch |
+| 503 | `missing_api_key` | OpenAI provider and `OPENAI_API_KEY` unset |
+| 503 | `ollama_unreachable` | Ollama provider and daemon not reachable |
+| 503 | `ollama_model_missing` | Ollama running but model not pulled |
+| 502 | `llm_request_failed` / `invalid_llm_output` | Provider failure or schema mismatch |
 | 422 | `scanned_or_unsupported_pdf` | Same as text extract |
 
 ```bash

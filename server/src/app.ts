@@ -1,6 +1,7 @@
 import cors from "cors";
 import express, { type Express, type Response } from "express";
 import multer from "multer";
+import { probeLlmHealth } from "./llmConfig.js";
 import { extractFieldsWithLlm, LlmExtractError } from "./llmExtract.js";
 import { extractPdfText, PdfExtractError } from "./pdfExtract.js";
 
@@ -66,8 +67,14 @@ function sendPdfExtractError(err: PdfExtractError, res: Response) {
   });
 }
 
+const LLM_SETUP_ERROR_CODES = new Set<LlmExtractError["code"]>([
+  "missing_api_key",
+  "ollama_unreachable",
+  "ollama_model_missing",
+]);
+
 function sendLlmExtractError(err: LlmExtractError, res: Response) {
-  const status = err.code === "missing_api_key" ? 503 : 502;
+  const status = LLM_SETUP_ERROR_CODES.has(err.code) ? 503 : 502;
   res.status(status).json({
     error: err.code,
     message: err.message,
@@ -100,11 +107,18 @@ export function createApp(): Express {
     },
   });
 
-  app.get("/api/health", (_req, res) => {
+  app.get("/api/health", async (_req, res) => {
+    const llm = await probeLlmHealth();
     res.json({
       ok: true,
       service: "insurance-submission-review-api",
-      llmConfigured: Boolean(process.env.OPENAI_API_KEY?.trim()),
+      llmConfigured: llm.configured,
+      llmProvider: llm.provider,
+      llmStatus: llm.status,
+      llmMessage: llm.message,
+      openaiModel: llm.openaiModel,
+      ollamaBaseUrl: llm.ollamaBaseUrl,
+      ollamaModel: llm.ollamaModel,
     });
   });
 

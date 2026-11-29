@@ -91,7 +91,7 @@ export function SummaryReview({ record }: SummaryReviewProps) {
         <Text c="dimmed" size="sm">
           {fromLlm
             ? "Zod-validated LLM field mapping with page evidence. Verify values against excerpts before trusting them."
-            : "No LLM extraction on this record — showing the shared fixture for field layout. Re-upload with OPENAI_API_KEY configured to fill real values."}
+            : "No LLM extraction on this record — showing the shared fixture for field layout. Re-upload once Ollama or OpenAI is configured (see README) to fill real values."}
         </Text>
       </div>
 
