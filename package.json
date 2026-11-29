@@ -16,7 +16,8 @@
     "dev:split": "concurrently -n server,client -c green,cyan \"npm run dev:server\" \"npm run dev:client\"",
     "build": "npm run build --workspace=client && npm run build --workspace=server",
     "start": "npm run start --workspace=server",
-    "smoke:llm": "npm run smoke:llm --workspace=server"
+    "smoke:llm": "npm run smoke:llm --workspace=server",
+    "eval:extract": "npm run eval:extract --workspace=server --"
   },
 
 

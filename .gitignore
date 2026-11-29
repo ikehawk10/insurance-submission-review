@@ -9,3 +9,4 @@ uploads/
 .vite/
 coverage/
 *.tsbuildinfo
+.traces/

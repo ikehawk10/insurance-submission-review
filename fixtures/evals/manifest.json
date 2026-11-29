@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "description": "Golden fixtures for extraction evals. Values are compared with exact or normalized match; excerpts/pageNumbers are not scored by default (LLM phrasing varies).",
+  "cases": [
+    {
+      "id": "sample-submission",
+      "pdf": "sample-submission.pdf",
+      "requiresLlm": true,
+      "notes": "Existing Harborview text PDF. Employee count is absent → expect null.",
+      "expected": {
+        "businessName": { "value": "Harborview Logistics LLC" },
+        "location": { "value": "1842 Pier Street, Suite 400, Oakland, CA 94607" },
+        "businessOperations": {
+          "value": "regional freight brokerage and last-mile coordination"
+        },
+        "annualRevenue": { "value": 12500000 },
+        "employeeCount": { "value": null }
+      }
+    },
+    {
+      "id": "northwind-bakery",
+      "pdf": "northwind-bakery.pdf",
+      "requiresLlm": true,
+      "notes": "Second text PDF with all five fields present, including employeeCount.",
+      "expected": {
+        "businessName": { "value": "Northwind Bakery Co." },
+        "location": { "value": "22 Maple Avenue, Portland, OR 97205" },
+        "businessOperations": {
+          "value": "wholesale artisan bakery and cafe supply"
+        },
+        "annualRevenue": { "value": 2400000 },
+        "employeeCount": { "value": 38 }
+      }
+    },
+    {
+      "id": "scanned-empty",
+      "pdf": "scanned-empty.pdf",
+      "requiresLlm": false,
+      "notes": "Near-empty page text — should fail at pdf text extract (no LLM).",
+      "expectError": {
+        "stage": "pdf_text",
+        "code": "scanned_or_unsupported_pdf"
+      }
+    }
+  ]
+}
