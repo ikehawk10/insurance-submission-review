@@ -112,9 +112,9 @@ export function UploadPdfButton({
 export function UploadHint() {
   return (
     <Text size="sm" c="dimmed">
-      Text-based PDFs up to 5MB. Requires <code>OPENAI_API_KEY</code> for field
-      extraction. Scanned or empty files stay in history with an error
-      explanation.
+      Text-based PDFs up to 5MB. Field extraction uses{" "}
+      <code>LLM_PROVIDER</code> (local Ollama or OpenAI — see README). Scanned
+      or empty files stay in history with an error explanation.
     </Text>
   );
 }
