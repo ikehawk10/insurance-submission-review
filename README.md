@@ -2,7 +2,7 @@
 
 Hands-on learning project: upload a short text-based insurance PDF, extract a few business fields with page-level evidence, and display them for human review.
 
-**Status:** Mantine upload-history + PDF detail UI, unified local `npm run dev`, and Increment 3 LLM field extraction (`POST /api/extract`) with **OpenAI or local Ollama**.
+**Status:** Mantine upload-history + PDF detail UI, unified local `npm run dev`, Increment 3 LLM field extraction (`POST /api/extract`) with **OpenAI or local Ollama**, plus **extraction evals** and **lightweight tracing**.
 
 ## Stack
 
@@ -114,7 +114,8 @@ Pipeline: PDF → `extractPdfText` → LLM JSON (OpenAI or Ollama) → `submissi
     "businessOperations": { "value": "…", "excerpt": "…", "pageNumber": 1 },
     "annualRevenue": { "value": 12500000, "excerpt": "…", "pageNumber": 1 },
     "employeeCount": { "value": null, "excerpt": null, "pageNumber": null }
-  }
+  },
+  "traceId": "…"
 }
 ```
 
@@ -154,6 +155,52 @@ Each of the five fields (`businessName`, `location`, `businessOperations`, `annu
 | `excerpt` | `string \| null` |
 | `pageNumber` | `number \| null` |
 
+## Extraction evals (golden fixtures)
+
+Small fixture set under `fixtures/` with expected field **values** in `fixtures/evals/manifest.json`:
+
+| Case | PDF | What it checks |
+| --- | --- | --- |
+| `sample-submission` | `fixtures/sample-submission.pdf` | LLM field values (Harborview; `employeeCount` null) |
+| `northwind-bakery` | `fixtures/northwind-bakery.pdf` | LLM field values (all five fields present) |
+| `scanned-empty` | `fixtures/scanned-empty.pdf` | Fails at **PDF text** extract (`scanned_or_unsupported_pdf`) — no LLM |
+
+### Run
+
+```bash
+npm run eval:extract
+```
+
+Ollama-friendly: uses the same `LLM_PROVIDER` / `.env` defaults as the app. Per-field scoring uses **exact** or **normalized** match on `value` only (excerpts / page numbers are not scored — local models paraphrase evidence).
+
+### When Ollama / the LLM is down
+
+Cases with `"requiresLlm": true` are **SKIPPED** (exit 0) so PDF-only checks still run:
+
+```bash
+npm run eval:extract                 # skip LLM cases if provider not ready
+npm run eval:extract -- --skip-llm   # force-skip LLM cases
+npm run eval:extract -- --strict-llm # fail if any LLM case cannot run
+npm run eval:extract -- --json       # machine-readable summary at the end
+```
+
+Interpret the console: `[PASS]` / `[FAIL]` / `[SKIP]` per case, then per-field `ok`/`xx` lines with expected vs actual. Summary line: `pass=N fail=N skip=N`. Exit code 1 only when at least one case **fails** (skips are not failures unless `--strict-llm`).
+
+## Lightweight tracing
+
+Extract steps emit structured JSON spans/events (no LangSmith required):
+
+| Span | Stage |
+| --- | --- |
+| `extract.pipeline` | Root `/api/extract` (or eval) run |
+| `extract.pdf_text` | `pdf-parse` + scanned detection |
+| `extract.llm_call` | OpenAI / Ollama chat completion |
+| `extract.validation` | Zod schema already applied in LLM step (explicit span for learning) |
+
+- **Console:** lines prefixed `[trace] {…}`
+- **JSONL file:** `.traces/extract.jsonl` by default (`TRACE_FILE=off` for console only; `TRACE_ENABLED=0` to disable)
+- `POST /api/extract` responses include `traceId` so you can correlate a UI upload with the log file
+
 ## What’s deferred
 
-Auth, durable server-side upload storage, vector DBs, multi-agent orchestration, and deployment.
+Auth, durable server-side upload storage, vector DBs, multi-agent orchestration, full observability platforms (LangSmith, etc.), and deployment.

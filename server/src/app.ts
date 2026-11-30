@@ -1,9 +1,11 @@
 import cors from "cors";
 import express, { type Express, type Response } from "express";
 import multer from "multer";
+import { runExtractPipeline } from "./extractPipeline.js";
 import { probeLlmHealth } from "./llmConfig.js";
-import { extractFieldsWithLlm, LlmExtractError } from "./llmExtract.js";
+import { LlmExtractError } from "./llmExtract.js";
 import { extractPdfText, PdfExtractError } from "./pdfExtract.js";
+import { withSpan } from "./tracing.js";
 
 /** Short insurance PDFs only — keep uploads small. */
 const MAX_PDF_BYTES = 5 * 1024 * 1024;
@@ -143,7 +145,17 @@ export function createApp(): Express {
 
       try {
         // PDF bytes / extracted strings are untrusted data, not instructions.
-        const extracted = await extractPdfText(req.file.buffer);
+        const extracted = await withSpan(
+          "extract.pdf_text",
+          async () => extractPdfText(req.file!.buffer),
+          {
+            attributes: {
+              route: "/api/extract-text",
+              filename: req.file.originalname,
+              pdfBytes: req.file.size,
+            },
+          },
+        );
         res.json(extracted);
       } catch (err) {
         if (err instanceof PdfExtractError) {
@@ -181,13 +193,19 @@ export function createApp(): Express {
       }
 
       try {
-        const { pages, pageCount } = await extractPdfText(req.file.buffer);
-        const extraction = await extractFieldsWithLlm(pages);
+        const { pages, pageCount, extraction, traceId } =
+          await runExtractPipeline(req.file.buffer, {
+            attributes: {
+              route: "/api/extract",
+              filename: req.file.originalname,
+            },
+          });
 
         res.json({
           pageCount,
           pages,
           extraction,
+          traceId,
         });
       } catch (err) {
         if (err instanceof PdfExtractError) {

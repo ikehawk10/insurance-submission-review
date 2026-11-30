@@ -10,6 +10,8 @@ export type ExtractFieldsSuccess = {
   pageCount: number;
   pages: PdfPageText[];
   extraction: SubmissionExtraction;
+  /** Correlates with `[trace]` / `.traces/extract.jsonl` spans. */
+  traceId?: string;
 };
 
 export type ExtractErrorBody = {
