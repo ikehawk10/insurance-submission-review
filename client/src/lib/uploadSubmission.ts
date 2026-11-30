@@ -32,6 +32,7 @@ export async function uploadOneSubmission(
       pages: extracted.pages,
       extraction: extracted.extraction,
       qc: extracted.qc,
+      fieldLabels: {},
       errorMessage: null,
     };
     await saveSubmission(record);
@@ -46,6 +47,7 @@ export async function uploadOneSubmission(
       pages: [],
       extraction: null,
       qc: null,
+      fieldLabels: {},
       errorMessage: message,
     };
     await saveSubmission(record);
@@ -76,6 +78,7 @@ export async function retrySubmission(
 
   try {
     const extracted = await extractSubmissionFields(file, existing.fileName);
+    // Fresh extraction → clear prior human labels (values may have changed).
     const record: SubmissionRecord = {
       ...base,
       status: "ready",
@@ -83,6 +86,7 @@ export async function retrySubmission(
       pages: extracted.pages,
       extraction: extracted.extraction,
       qc: extracted.qc,
+      fieldLabels: {},
       errorMessage: null,
     };
     await saveSubmission(record);
@@ -97,6 +101,7 @@ export async function retrySubmission(
       pages: [],
       extraction: null,
       qc: null,
+      fieldLabels: existing.fieldLabels ?? {},
       errorMessage: message,
     };
     await saveSubmission(record);

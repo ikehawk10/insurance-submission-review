@@ -19,3 +19,14 @@ export {
   type ExtractionQc,
   type QcPageText,
 } from "./qc.js";
+
+export {
+  parseCorrectedValue,
+  expectedFromLabels,
+  countLabeledFields,
+  type FieldJudgment,
+  type FieldLabel,
+  type FieldLabels,
+  type HumanLabelExportCase,
+  type HumanLabelExport,
+} from "./labels.js";

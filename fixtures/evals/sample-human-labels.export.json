@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "description": "Example human-label export for npm run eval:merge-labels dry-runs. Uses an existing fixtures PDF.",
+  "exportedAt": "2026-11-30T03:00:00.000Z",
+  "cases": [
+    {
+      "id": "human-northwind-bakery-demo",
+      "sourceSubmissionId": "demo-export-only",
+      "fileName": "northwind-bakery.pdf",
+      "notes": "Sample export — dry-run / merge demo. Prefer real browser exports in day-to-day use.",
+      "requiresLlm": true,
+      "extracted": {
+        "businessName": { "value": "Northwind Bakery Co." },
+        "location": { "value": "22 Maple Avenue, Portland, OR 97205" },
+        "businessOperations": {
+          "value": "wholesale artisan bakery and cafe supply"
+        },
+        "annualRevenue": { "value": 2400000 },
+        "employeeCount": { "value": 38 }
+      },
+      "labels": {
+        "businessName": {
+          "judgment": "correct",
+          "labeledAt": "2026-11-30T03:00:00.000Z"
+        },
+        "location": {
+          "judgment": "correct",
+          "labeledAt": "2026-11-30T03:00:00.000Z"
+        },
+        "businessOperations": {
+          "judgment": "correct",
+          "labeledAt": "2026-11-30T03:00:00.000Z"
+        },
+        "annualRevenue": {
+          "judgment": "correct",
+          "labeledAt": "2026-11-30T03:00:00.000Z"
+        },
+        "employeeCount": {
+          "judgment": "incorrect",
+          "correctedValue": 38,
+          "labeledAt": "2026-11-30T03:00:00.000Z"
+        }
+      },
+      "expected": {
+        "businessName": { "value": "Northwind Bakery Co." },
+        "location": { "value": "22 Maple Avenue, Portland, OR 97205" },
+        "businessOperations": {
+          "value": "wholesale artisan bakery and cafe supply"
+        },
+        "annualRevenue": { "value": 2400000 },
+        "employeeCount": { "value": 38 }
+      }
+    }
+  ]
+}

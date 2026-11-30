@@ -9,7 +9,8 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "smoke:llm": "tsx scripts/smoke-llm-extract.ts",
-    "eval:extract": "tsx scripts/run-extraction-evals.ts"
+    "eval:extract": "tsx scripts/run-extraction-evals.ts",
+    "eval:merge-labels": "tsx scripts/merge-human-labels.ts"
   },
   "dependencies": {
     "@insurance-submission-review/shared": "^0.1.0",
