@@ -1,6 +1,8 @@
+import { useState } from "react";
 import {
   Badge,
   Box,
+  Button,
   Group,
   List,
   Stack,
@@ -8,17 +10,25 @@ import {
   Text,
   Title,
 } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import {
   EXTRACTION_FIELD_META,
+  countLabeledFields,
   runExtractionQc,
   submissionExtractionFixture,
   type ExtractedField,
+  type ExtractionFieldKey,
   type ExtractionQc,
+  type FieldLabel,
+  type FieldLabels,
   type QcStatus,
   type SubmissionExtraction,
 } from "@insurance-submission-review/shared";
-import { RetryExtractButton } from "./RetryExtractButton";
+import { downloadLabelExport } from "../lib/exportFieldLabels";
+import { saveSubmission } from "../lib/submissionsDb";
 import type { SubmissionRecord } from "../types";
+import { FieldLabelControls } from "./FieldLabelControls";
+import { RetryExtractButton } from "./RetryExtractButton";
 
 function formatValue(field: ExtractedField): string {
   if (field.value === null) {
@@ -99,17 +109,78 @@ function qcStatusLabel(status: QcStatus): string {
 
 type SummaryReviewProps = {
   record: SubmissionRecord;
+  onRecordChange?: (record: SubmissionRecord) => void;
   onRetried?: (record: SubmissionRecord) => void;
 };
 
 /**
  * Summary of PDF contents for human review.
  * Field table uses Zod-validated LLM extraction when present; otherwise fixture.
+ * Reviewers can mark each field correct/incorrect (optional corrected value).
  */
-export function SummaryReview({ record, onRetried }: SummaryReviewProps) {
+export function SummaryReview({
+  record,
+  onRecordChange,
+  onRetried,
+}: SummaryReviewProps) {
   const { data, fromLlm } = reviewDataFor(record);
   const failed = record.status === "failed";
   const qc = resolveQc(record);
+  const labels = record.fieldLabels ?? {};
+  const labeledCount = countLabeledFields(labels);
+  const canLabel = !failed && fromLlm;
+  const [saving, setSaving] = useState(false);
+
+  async function persistLabels(nextLabels: FieldLabels) {
+    setSaving(true);
+    try {
+      const next: SubmissionRecord = {
+        ...record,
+        fieldLabels: nextLabels,
+      };
+      await saveSubmission(next);
+      onRecordChange?.(next);
+    } catch (err) {
+      notifications.show({
+        color: "red",
+        title: "Could not save label",
+        message: err instanceof Error ? err.message : "IndexedDB write failed.",
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleLabelChange(
+    key: ExtractionFieldKey,
+    next: FieldLabel | undefined,
+  ) {
+    const nextLabels: FieldLabels = { ...labels };
+    if (next === undefined) {
+      delete nextLabels[key];
+    } else {
+      nextLabels[key] = next;
+    }
+    await persistLabels(nextLabels);
+  }
+
+  function handleExport() {
+    const ok = downloadLabelExport(record);
+    if (!ok) {
+      notifications.show({
+        color: "yellow",
+        title: "Nothing to export",
+        message: "Mark at least one field correct or incorrect first.",
+      });
+      return;
+    }
+    notifications.show({
+      color: "lagoon",
+      title: "Labels exported",
+      message:
+        "JSON downloaded. Copy the PDF into fixtures/ then run npm run eval:merge-labels.",
+    });
+  }
 
   return (
     <Stack gap="lg" className="summary-panel">
@@ -129,6 +200,11 @@ export function SummaryReview({ record, onRetried }: SummaryReviewProps) {
                 {qcStatusLabel(qc.status)}
               </Badge>
             ) : null}
+            {labeledCount > 0 ? (
+              <Badge color="teal" variant="outline">
+                {labeledCount} labeled
+              </Badge>
+            ) : null}
           </Group>
           {failed ? (
             <RetryExtractButton record={record} onRetried={onRetried} />
@@ -138,7 +214,7 @@ export function SummaryReview({ record, onRetried }: SummaryReviewProps) {
           {failed
             ? "The PDF is still saved locally — retry extraction without picking the file again (after fixing Ollama/OpenAI if needed)."
             : fromLlm
-              ? "Zod-validated LLM field mapping with page evidence, plus deterministic QC gates. Verify values against excerpts before trusting them."
+              ? "Zod-validated LLM field mapping with page evidence, plus deterministic QC gates. Mark each field correct or incorrect to grow the eval set."
               : "No LLM extraction on this record — showing the shared fixture for field layout. Configure Ollama or OpenAI (see README), then retry or re-upload."}
         </Text>
       </div>
@@ -179,16 +255,38 @@ export function SummaryReview({ record, onRetried }: SummaryReviewProps) {
       </Box>
 
       <div>
-        <Title order={3} mb="sm">
-          Field review {fromLlm ? "(from PDF)" : "(fixture)"}
-        </Title>
-        <Table.ScrollContainer minWidth={480}>
+        <Group justify="space-between" align="flex-end" mb="sm" wrap="wrap">
+          <div>
+            <Title order={3}>
+              Field review {fromLlm ? "(from PDF)" : "(fixture)"}
+            </Title>
+            {canLabel ? (
+              <Text size="xs" c="dimmed" mt={4}>
+                Labels save to local IndexedDB with this upload (browser-only;
+                not synced). Export JSON to fold into eval goldens.
+              </Text>
+            ) : null}
+          </div>
+          {canLabel ? (
+            <Button
+              size="xs"
+              variant="light"
+              color="lagoon"
+              disabled={labeledCount === 0 || saving}
+              onClick={handleExport}
+            >
+              Export labels
+            </Button>
+          ) : null}
+        </Group>
+        <Table.ScrollContainer minWidth={canLabel ? 640 : 480}>
           <Table striped highlightOnHover withTableBorder verticalSpacing="sm">
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>Field</Table.Th>
                 <Table.Th>Value</Table.Th>
                 <Table.Th>Evidence</Table.Th>
+                {canLabel ? <Table.Th>Label</Table.Th> : null}
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -234,6 +332,16 @@ export function SummaryReview({ record, onRetried }: SummaryReviewProps) {
                         </Text>
                       )}
                     </Table.Td>
+                    {canLabel ? (
+                      <Table.Td>
+                        <FieldLabelControls
+                          fieldKey={key}
+                          label={labels[key]}
+                          disabled={saving}
+                          onChange={(next) => void handleLabelChange(key, next)}
+                        />
+                      </Table.Td>
+                    ) : null}
                   </Table.Tr>
                 );
               })}

@@ -101,6 +101,7 @@ export function SubmissionDetailPage() {
             <Grid.Col span={{ base: 12, md: 6 }}>
               <SummaryReview
                 record={record}
+                onRecordChange={(next) => setRecord(next)}
                 onRetried={(next) => setRecord(next)}
               />
             </Grid.Col>

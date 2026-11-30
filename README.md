@@ -2,7 +2,7 @@
 
 Hands-on learning project: upload a short text-based insurance PDF, extract a few business fields with page-level evidence, and display them for human review.
 
-**Status:** Mantine upload-history + PDF detail UI, unified local `npm run dev`, Increment 3 LLM field extraction (`POST /api/extract`) with **OpenAI or local Ollama**, **deterministic QC gates**, plus **extraction evals** and **lightweight tracing**.
+**Status:** Mantine upload-history + PDF detail UI, unified local `npm run dev`, Increment 3 LLM field extraction (`POST /api/extract`) with **OpenAI or local Ollama**, **deterministic QC gates**, **human field labels**, plus **extraction evals** and **lightweight tracing**.
 
 ## Stack
 
@@ -204,6 +204,28 @@ npm run eval:extract -- --json       # machine-readable summary at the end
 ```
 
 Interpret the console: `[PASS]` / `[FAIL]` / `[SKIP]` per case, then per-field `ok`/`xx` lines with expected vs actual. Summary line: `pass=N fail=N skip=N`. Exit code 1 only when at least one case **fails** (skips are not failures unless `--strict-llm`).
+
+## Human field labels
+
+**What they are:** on the submission detail **Summary** table, a reviewer marks each extracted field **Correct** or **Incorrect**. Incorrect fields accept an optional **corrected value** (leave empty for `null`). Labels teach the same AI eng loop as goldens — human judgment → persistent examples → eval growth — without a heavy annotation product.
+
+**How to use**
+
+1. Upload a PDF (LLM extraction required) → open the detail page.
+2. For each field, click **Correct** or **Incorrect** (optionally type the gold value when incorrect). Labels save automatically.
+3. Click **Export labels** to download a JSON file of labeled cases.
+4. Ensure the PDF lives under `fixtures/` (same file name), then merge:
+
+```bash
+npm run eval:merge-labels -- ./path/to/export.json
+npm run eval:merge-labels -- ./path/to/export.json --dry-run   # preview only
+npm run eval:merge-labels -- ./path/to/export.json --force     # replace same id
+npm run eval:merge-labels -- ./path/to/export.json --pdf-dir ./my-pdfs  # copy PDF into fixtures/
+```
+
+5. Re-run `npm run eval:extract` — merged cases are normal goldens (`expected` values only).
+
+**Storage limitation:** labels live on the submission record in **browser IndexedDB** (same as upload history). They are local to that origin, capped with history (~20 uploads), and disappear if the browser clears site data. Export JSON (or merge into `fixtures/evals/manifest.json`) is the durable path for the repo.
 
 ## Lightweight tracing
 
