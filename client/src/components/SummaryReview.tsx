@@ -2,6 +2,7 @@ import {
   Badge,
   Box,
   Group,
+  List,
   Stack,
   Table,
   Text,
@@ -9,8 +10,11 @@ import {
 } from "@mantine/core";
 import {
   EXTRACTION_FIELD_META,
+  runExtractionQc,
   submissionExtractionFixture,
   type ExtractedField,
+  type ExtractionQc,
+  type QcStatus,
   type SubmissionExtraction,
 } from "@insurance-submission-review/shared";
 import { RetryExtractButton } from "./RetryExtractButton";
@@ -62,6 +66,37 @@ function reviewDataFor(record: SubmissionRecord): {
   return { data: submissionExtractionFixture, fromLlm: false };
 }
 
+function resolveQc(record: SubmissionRecord): ExtractionQc | null {
+  if (record.status === "failed" || !record.extraction) {
+    return null;
+  }
+  if (record.qc) {
+    return record.qc;
+  }
+  // Older IndexedDB rows may lack qc — recompute locally when pages exist.
+  return runExtractionQc(record.extraction, record.pages);
+}
+
+function qcBadgeColor(status: QcStatus): string {
+  if (status === "pass") {
+    return "teal";
+  }
+  if (status === "needs_review") {
+    return "yellow";
+  }
+  return "red";
+}
+
+function qcStatusLabel(status: QcStatus): string {
+  if (status === "pass") {
+    return "QC pass";
+  }
+  if (status === "needs_review") {
+    return "QC needs review";
+  }
+  return "QC fail";
+}
+
 type SummaryReviewProps = {
   record: SubmissionRecord;
   onRetried?: (record: SubmissionRecord) => void;
@@ -74,6 +109,7 @@ type SummaryReviewProps = {
 export function SummaryReview({ record, onRetried }: SummaryReviewProps) {
   const { data, fromLlm } = reviewDataFor(record);
   const failed = record.status === "failed";
+  const qc = resolveQc(record);
 
   return (
     <Stack gap="lg" className="summary-panel">
@@ -88,6 +124,11 @@ export function SummaryReview({ record, onRetried }: SummaryReviewProps) {
                   ? "LLM extracted"
                   : "Text only"}
             </Badge>
+            {qc ? (
+              <Badge color={qcBadgeColor(qc.status)} variant="filled">
+                {qcStatusLabel(qc.status)}
+              </Badge>
+            ) : null}
           </Group>
           {failed ? (
             <RetryExtractButton record={record} onRetried={onRetried} />
@@ -97,10 +138,39 @@ export function SummaryReview({ record, onRetried }: SummaryReviewProps) {
           {failed
             ? "The PDF is still saved locally — retry extraction without picking the file again (after fixing Ollama/OpenAI if needed)."
             : fromLlm
-              ? "Zod-validated LLM field mapping with page evidence. Verify values against excerpts before trusting them."
+              ? "Zod-validated LLM field mapping with page evidence, plus deterministic QC gates. Verify values against excerpts before trusting them."
               : "No LLM extraction on this record — showing the shared fixture for field layout. Configure Ollama or OpenAI (see README), then retry or re-upload."}
         </Text>
       </div>
+
+      {qc ? (
+        <Box className="summary-qc">
+          <Title order={3} mb="xs">
+            Underwriter readiness
+          </Title>
+          <Text size="sm" mb={qc.reasons.length > 0 ? "sm" : 0}>
+            {qc.status === "pass"
+              ? "QC gates passed — evidence looks complete enough for human underwriter review."
+              : qc.status === "needs_review"
+                ? "QC flagged gaps — a human should fill or verify missing fields before treating this as ready."
+                : "QC failed — low-evidence or schema-weak results; do not treat as ready for underwriter."}
+          </Text>
+          {qc.reasons.length > 0 ? (
+            <List size="sm" spacing={4}>
+              {qc.reasons.map((reason, index) => (
+                <List.Item key={`${reason.code}-${reason.field ?? "all"}-${index}`}>
+                  <Text size="sm">
+                    <Text span fw={600} tt="uppercase" size="xs" c="dimmed">
+                      {reason.severity}
+                    </Text>{" "}
+                    {reason.message}
+                  </Text>
+                </List.Item>
+              ))}
+            </List>
+          ) : null}
+        </Box>
+      ) : null}
 
       <Box className="summary-copy">
         <Text size="sm" lh={1.65}>
@@ -125,9 +195,28 @@ export function SummaryReview({ record, onRetried }: SummaryReviewProps) {
               {EXTRACTION_FIELD_META.map(({ key, label }) => {
                 const field = data[key];
                 const missing = field.value === null;
+                const fieldReasons =
+                  qc?.reasons.filter((r) => r.field === key) ?? [];
                 return (
                   <Table.Tr key={key} bg={missing ? "slate.0" : undefined}>
-                    <Table.Td fw={600}>{label}</Table.Td>
+                    <Table.Td fw={600}>
+                      <Stack gap={4}>
+                        <span>{label}</span>
+                        {fieldReasons.map((reason) => (
+                          <Badge
+                            key={`${reason.code}-${reason.severity}`}
+                            size="xs"
+                            color={
+                              reason.severity === "fail" ? "red" : "yellow"
+                            }
+                            variant="light"
+                            w="fit-content"
+                          >
+                            {reason.code.replaceAll("_", " ")}
+                          </Badge>
+                        ))}
+                      </Stack>
+                    </Table.Td>
                     <Table.Td>{formatValue(field)}</Table.Td>
                     <Table.Td>
                       {field.excerpt ? (

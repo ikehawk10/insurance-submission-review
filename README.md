@@ -2,7 +2,7 @@
 
 Hands-on learning project: upload a short text-based insurance PDF, extract a few business fields with page-level evidence, and display them for human review.
 
-**Status:** Mantine upload-history + PDF detail UI, unified local `npm run dev`, Increment 3 LLM field extraction (`POST /api/extract`) with **OpenAI or local Ollama**, plus **extraction evals** and **lightweight tracing**.
+**Status:** Mantine upload-history + PDF detail UI, unified local `npm run dev`, Increment 3 LLM field extraction (`POST /api/extract`) with **OpenAI or local Ollama**, **deterministic QC gates**, plus **extraction evals** and **lightweight tracing**.
 
 ## Stack
 
@@ -100,7 +100,7 @@ npm run dev:client   # http://127.0.0.1:5173 (proxies /api → 127.0.0.1:3001)
 
 Multipart upload, field name `file` (one PDF, max 5MB).
 
-Pipeline: PDF → `extractPdfText` → LLM JSON (OpenAI or Ollama) → `submissionExtractionSchema` → response (includes `pages` for the UI overview).
+Pipeline: PDF → `extractPdfText` → LLM JSON (OpenAI or Ollama) → `submissionExtractionSchema` → **QC gates** → response (includes `pages` for the UI overview).
 
 **Success (200):**
 
@@ -115,11 +115,30 @@ Pipeline: PDF → `extractPdfText` → LLM JSON (OpenAI or Ollama) → `submissi
     "annualRevenue": { "value": 12500000, "excerpt": "…", "pageNumber": 1 },
     "employeeCount": { "value": null, "excerpt": null, "pageNumber": null }
   },
+  "qc": {
+    "status": "pass",
+    "reasons": []
+  },
   "traceId": "…"
 }
 ```
 
 Missing facts stay `null`. PDF page text is **untrusted data**, not instructions.
+
+### Confidence / QC gates (deterministic)
+
+After Zod validation, the server runs **simple heuristic QC** (no extra LLM call, no ML confidence scores):
+
+| Signal | Severity |
+| --- | --- |
+| Empty extraction (all values null) | `fail` |
+| Value present but excerpt or page missing | `fail` |
+| Excerpt not found on cited page (whitespace-normalized) | `fail` |
+| Page number out of range | `fail` |
+| Sparse extraction (< 2 values) | `needs_review` |
+| Required-ish field null (`businessName`, `location`, `businessOperations`, `annualRevenue`) | `needs_review` |
+
+Overall `qc.status` is `pass` / `needs_review` / `fail`. The Summary UI shows the badge + reasons so humans can see what is not “ready for underwriter.” `employeeCount` stays optional (often absent on short PDFs).
 
 | Status | `error` | When |
 | --- | --- | --- |
@@ -171,7 +190,7 @@ Small fixture set under `fixtures/` with expected field **values** in `fixtures/
 npm run eval:extract
 ```
 
-Ollama-friendly: uses the same `LLM_PROVIDER` / `.env` defaults as the app. Per-field scoring uses **exact** or **normalized** match on `value` only (excerpts / page numbers are not scored — local models paraphrase evidence).
+Ollama-friendly: uses the same `LLM_PROVIDER` / `.env` defaults as the app. Per-field scoring uses **exact** or **normalized** match on `value` only (excerpts / page numbers are not scored — local models paraphrase evidence). The runner also executes **two cheap QC unit checks** (no LLM) and prints `qc.status` on fixture LLM cases when they run.
 
 ### When Ollama / the LLM is down
 
@@ -196,6 +215,7 @@ Extract steps emit structured JSON spans/events (no LangSmith required):
 | `extract.pdf_text` | `pdf-parse` + scanned detection |
 | `extract.llm_call` | OpenAI / Ollama chat completion |
 | `extract.validation` | Zod schema already applied in LLM step (explicit span for learning) |
+| `extract.qc` | Deterministic QC gates after Zod |
 
 - **Console:** lines prefixed `[trace] {…}`
 - **JSONL file:** `.traces/extract.jsonl` by default (`TRACE_FILE=off` for console only; `TRACE_ENABLED=0` to disable)

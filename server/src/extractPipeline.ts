@@ -4,12 +4,18 @@ import {
 } from "./llmExtract.js";
 import { extractPdfText, type PdfPageText } from "./pdfExtract.js";
 import { withSpan, type ActiveSpan } from "./tracing.js";
-import type { SubmissionExtraction } from "@insurance-submission-review/shared";
+import {
+  runExtractionQc,
+  type ExtractionQc,
+  type SubmissionExtraction,
+} from "@insurance-submission-review/shared";
 
 export type ExtractPipelineResult = {
   pageCount: number;
   pages: PdfPageText[];
   extraction: SubmissionExtraction;
+  /** Deterministic post-Zod QC gates (pass / needs_review / fail). */
+  qc: ExtractionQc;
   traceId: string;
 };
 
@@ -68,7 +74,7 @@ export async function runExtractPipeline(
       );
 
       // Validation is already inside extractFieldsWithLlm; emit an explicit
-      // span so traces show the three learning stages clearly.
+      // span so traces show the learning stages clearly.
       await withSpan(
         "extract.validation",
         async (valSpan) => {
@@ -79,10 +85,26 @@ export async function runExtractPipeline(
         { traceId: root.traceId, parentSpanId: root.spanId },
       );
 
+      // Deterministic QC after Zod — no extra LLM call.
+      const qc = await withSpan(
+        "extract.qc",
+        async (qcSpan) => {
+          const result = runExtractionQc(extraction, pages);
+          qcSpan.event("qc.completed", {
+            status: result.status,
+            reasonCount: result.reasons.length,
+            reasonCodes: result.reasons.map((r) => r.code),
+          });
+          return result;
+        },
+        { traceId: root.traceId, parentSpanId: root.spanId },
+      );
+
       return {
         pageCount,
         pages,
         extraction,
+        qc,
         traceId: root.traceId,
       };
     },

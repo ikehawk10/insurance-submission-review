@@ -21,7 +21,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   EXTRACTION_FIELD_META,
+  runExtractionQc,
   type ExtractionFieldKey,
+  type ExtractionQc,
   type SubmissionExtraction,
 } from "@insurance-submission-review/shared";
 import { runExtractPipeline } from "../src/extractPipeline.js";
@@ -68,6 +70,7 @@ type CaseResult = {
   status: "pass" | "fail" | "skip";
   reason?: string;
   fields?: FieldResult[];
+  qc?: ExtractionQc;
   traceId?: string;
 };
 
@@ -227,6 +230,7 @@ async function runCase(
           ? undefined
           : `${failed.length} field(s) mismatched`,
       fields,
+      qc: result.qc,
       traceId: result.traceId,
     };
   } catch (err) {
@@ -295,6 +299,16 @@ function printCase(result: CaseResult): void {
   if (result.traceId) {
     console.log(`  traceId: ${result.traceId}`);
   }
+  if (result.qc) {
+    console.log(
+      `  qc: ${result.qc.status} (${result.qc.reasons.length} reason(s))`,
+    );
+    for (const reason of result.qc.reasons) {
+      console.log(
+        `    - [${reason.severity}] ${reason.code}${reason.field ? `/${reason.field}` : ""}: ${reason.message}`,
+      );
+    }
+  }
   if (result.fields) {
     for (const f of result.fields) {
       const tag = f.status === "pass" ? "ok" : "xx";
@@ -305,9 +319,93 @@ function printCase(result: CaseResult): void {
   }
 }
 
+/**
+ * Cheap deterministic QC unit checks (no PDF / LLM).
+ * Keeps heuristic gates from regressing without burning model calls.
+ */
+function runQcUnitChecks(): CaseResult[] {
+  const pages = [
+    {
+      pageNumber: 1,
+      text: "Named Insured: Acme Widgets LLC. Principal place of business: 1 Main St, Austin, TX.",
+    },
+  ];
+
+  const goodExtraction: SubmissionExtraction = {
+    businessName: {
+      value: "Acme Widgets LLC",
+      excerpt: "Named Insured: Acme Widgets LLC.",
+      pageNumber: 1,
+    },
+    location: {
+      value: "1 Main St, Austin, TX",
+      excerpt: "Principal place of business: 1 Main St, Austin, TX.",
+      pageNumber: 1,
+    },
+    businessOperations: {
+      value: "widget manufacturing",
+      excerpt: "Named Insured: Acme Widgets LLC.",
+      pageNumber: 1,
+    },
+    annualRevenue: {
+      value: 1000000,
+      excerpt: "Named Insured: Acme Widgets LLC.",
+      pageNumber: 1,
+    },
+    employeeCount: {
+      value: null,
+      excerpt: null,
+      pageNumber: null,
+    },
+  };
+
+  const passQc = runExtractionQc(goodExtraction, pages);
+  const passCase: CaseResult = {
+    id: "qc-unit-pass-complete-evidence",
+    status: passQc.status === "pass" ? "pass" : "fail",
+    reason:
+      passQc.status === "pass"
+        ? "QC pass on complete evidence"
+        : `Expected QC pass, got ${passQc.status}`,
+    qc: passQc,
+  };
+
+  const weakExtraction: SubmissionExtraction = {
+    ...goodExtraction,
+    businessName: {
+      value: "Acme Widgets LLC",
+      excerpt: null,
+      pageNumber: null,
+    },
+  };
+  const failQc = runExtractionQc(weakExtraction, pages);
+  const hasValueWithoutExcerpt = failQc.reasons.some(
+    (r) => r.code === "value_without_excerpt",
+  );
+  const hasValueWithoutPage = failQc.reasons.some(
+    (r) => r.code === "value_without_page",
+  );
+  const failCase: CaseResult = {
+    id: "qc-unit-fail-missing-evidence",
+    status:
+      failQc.status === "fail" && hasValueWithoutExcerpt && hasValueWithoutPage
+        ? "pass"
+        : "fail",
+    reason:
+      failQc.status === "fail" && hasValueWithoutExcerpt && hasValueWithoutPage
+        ? "QC correctly failed on value without excerpt/page"
+        : `Expected fail with value_without_excerpt + value_without_page, got status=${failQc.status} codes=${failQc.reasons.map((r) => r.code).join(",")}`,
+    qc: failQc,
+  };
+
+  return [passCase, failCase];
+}
+
 async function main(): Promise<void> {
   const manifest = loadManifest();
-  console.log(`Extraction evals (${manifest.cases.length} cases)`);
+  console.log(
+    `Extraction evals (${manifest.cases.length} fixture cases + QC unit checks)`,
+  );
   console.log(`Manifest: ${path.relative(repoRoot, manifestPath)}`);
 
   const health = await probeLlmHealth();
@@ -330,6 +428,14 @@ async function main(): Promise<void> {
   }
 
   const results: CaseResult[] = [];
+
+  console.log("\n── QC unit checks (no LLM) ──");
+  for (const qcCase of runQcUnitChecks()) {
+    results.push(qcCase);
+    printCase(qcCase);
+  }
+
+  console.log("\n── Fixture cases ──");
   for (const evalCase of manifest.cases) {
     const result = await runCase(evalCase, llmReady);
     results.push(result);

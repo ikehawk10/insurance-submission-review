@@ -31,6 +31,7 @@ export async function uploadOneSubmission(
       pageCount: extracted.pageCount,
       pages: extracted.pages,
       extraction: extracted.extraction,
+      qc: extracted.qc,
       errorMessage: null,
     };
     await saveSubmission(record);
@@ -44,6 +45,7 @@ export async function uploadOneSubmission(
       pageCount: null,
       pages: [],
       extraction: null,
+      qc: null,
       errorMessage: message,
     };
     await saveSubmission(record);
@@ -80,6 +82,7 @@ export async function retrySubmission(
       pageCount: extracted.pageCount,
       pages: extracted.pages,
       extraction: extracted.extraction,
+      qc: extracted.qc,
       errorMessage: null,
     };
     await saveSubmission(record);
@@ -93,6 +96,7 @@ export async function retrySubmission(
       pageCount: null,
       pages: [],
       extraction: null,
+      qc: null,
       errorMessage: message,
     };
     await saveSubmission(record);
