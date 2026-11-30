@@ -1,4 +1,5 @@
 import type {
+  CompletenessReport,
   ExtractionQc,
   FieldLabels,
   SubmissionExtraction,
@@ -26,6 +27,11 @@ export type SubmissionRecord = {
   extraction: SubmissionExtraction | null;
   /** Deterministic QC gates from the API (null on older history rows). */
   qc: ExtractionQc | null;
+  /**
+   * Level 2 completeness checklist + draft follow-ups (null on older rows).
+   * Recomputed client-side when missing.
+   */
+  completeness: CompletenessReport | null;
   /**
    * Human field labels (correct / incorrect + optional corrected value).
    * Stored in IndexedDB with the submission — browser-local only.

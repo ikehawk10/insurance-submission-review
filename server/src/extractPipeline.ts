@@ -5,7 +5,9 @@ import {
 import { extractPdfText, type PdfPageText } from "./pdfExtract.js";
 import { withSpan, type ActiveSpan } from "./tracing.js";
 import {
+  runCompletenessCheck,
   runExtractionQc,
+  type CompletenessReport,
   type ExtractionQc,
   type SubmissionExtraction,
 } from "@insurance-submission-review/shared";
@@ -16,6 +18,8 @@ export type ExtractPipelineResult = {
   extraction: SubmissionExtraction;
   /** Deterministic post-Zod QC gates (pass / needs_review / fail). */
   qc: ExtractionQc;
+  /** Level 2: explicit completeness checklist + draft follow-ups. */
+  completeness: CompletenessReport;
   traceId: string;
 };
 
@@ -100,11 +104,28 @@ export async function runExtractPipeline(
         { traceId: root.traceId, parentSpanId: root.spanId },
       );
 
+      // Level 2 completeness checklist + rules-first follow-ups (uses QC for weak).
+      const completeness = await withSpan(
+        "extract.completeness",
+        async (compSpan) => {
+          const result = runCompletenessCheck(extraction, qc);
+          compSpan.event("completeness.completed", {
+            status: result.status,
+            missing: result.counts.missing,
+            weak: result.counts.weak,
+            followUps: result.counts.followUps,
+          });
+          return result;
+        },
+        { traceId: root.traceId, parentSpanId: root.spanId },
+      );
+
       return {
         pageCount,
         pages,
         extraction,
         qc,
+        completeness,
         traceId: root.traceId,
       };
     },

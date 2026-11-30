@@ -14,8 +14,12 @@ import { notifications } from "@mantine/notifications";
 import {
   EXTRACTION_FIELD_META,
   countLabeledFields,
+  runCompletenessCheck,
   runExtractionQc,
   submissionExtractionFixture,
+  type CompletenessItemStatus,
+  type CompletenessReport,
+  type CompletenessStatus,
   type ExtractedField,
   type ExtractionFieldKey,
   type ExtractionQc,
@@ -87,6 +91,20 @@ function resolveQc(record: SubmissionRecord): ExtractionQc | null {
   return runExtractionQc(record.extraction, record.pages);
 }
 
+function resolveCompleteness(
+  record: SubmissionRecord,
+  qc: ExtractionQc | null,
+): CompletenessReport | null {
+  if (record.status === "failed" || !record.extraction) {
+    return null;
+  }
+  if (record.completeness) {
+    return record.completeness;
+  }
+  // Older IndexedDB rows may lack completeness — recompute from extraction + QC.
+  return runCompletenessCheck(record.extraction, qc);
+}
+
 function qcBadgeColor(status: QcStatus): string {
   if (status === "pass") {
     return "teal";
@@ -105,6 +123,24 @@ function qcStatusLabel(status: QcStatus): string {
     return "QC needs review";
   }
   return "QC fail";
+}
+
+function completenessBadgeColor(status: CompletenessStatus): string {
+  return status === "complete" ? "teal" : "orange";
+}
+
+function completenessStatusLabel(status: CompletenessStatus): string {
+  return status === "complete" ? "Complete" : "Incomplete";
+}
+
+function itemStatusColor(status: CompletenessItemStatus): string {
+  if (status === "present") {
+    return "teal";
+  }
+  if (status === "weak") {
+    return "yellow";
+  }
+  return "orange";
 }
 
 type SummaryReviewProps = {
@@ -126,6 +162,7 @@ export function SummaryReview({
   const { data, fromLlm } = reviewDataFor(record);
   const failed = record.status === "failed";
   const qc = resolveQc(record);
+  const completeness = resolveCompleteness(record, qc);
   const labels = record.fieldLabels ?? {};
   const labeledCount = countLabeledFields(labels);
   const canLabel = !failed && fromLlm;
@@ -200,6 +237,14 @@ export function SummaryReview({
                 {qcStatusLabel(qc.status)}
               </Badge>
             ) : null}
+            {completeness ? (
+              <Badge
+                color={completenessBadgeColor(completeness.status)}
+                variant="filled"
+              >
+                {completenessStatusLabel(completeness.status)}
+              </Badge>
+            ) : null}
             {labeledCount > 0 ? (
               <Badge color="teal" variant="outline">
                 {labeledCount} labeled
@@ -214,7 +259,7 @@ export function SummaryReview({
           {failed
             ? "The PDF is still saved locally — retry extraction without picking the file again (after fixing Ollama/OpenAI if needed)."
             : fromLlm
-              ? "Zod-validated LLM field mapping with page evidence, plus deterministic QC gates. Mark each field correct or incorrect to grow the eval set."
+              ? "Zod-validated LLM fields with evidence, QC gates, and a rules-based completeness checklist with draft follow-ups. Mark fields correct/incorrect to grow evals."
               : "No LLM extraction on this record — showing the shared fixture for field layout. Configure Ollama or OpenAI (see README), then retry or re-upload."}
         </Text>
       </div>
@@ -245,6 +290,89 @@ export function SummaryReview({
               ))}
             </List>
           ) : null}
+        </Box>
+      ) : null}
+
+      {completeness ? (
+        <Box className="summary-completeness">
+          <Group gap="sm" mb="xs" align="center">
+            <Title order={3}>Completeness</Title>
+            <Badge
+              color={completenessBadgeColor(completeness.status)}
+              variant="light"
+            >
+              {completenessStatusLabel(completeness.status)}
+            </Badge>
+            <Text size="xs" c="dimmed">
+              {completeness.counts.present} present ·{" "}
+              {completeness.counts.missing} missing ·{" "}
+              {completeness.counts.weak} weak
+            </Text>
+          </Group>
+          <Text size="sm" mb="sm">
+            Explicit checklist against extracted fields
+            {qc ? " and QC status" : ""}. Required gaps or weak evidence mark
+            the submission incomplete; optional gaps (employee count) are listed
+            but do not block complete alone.
+          </Text>
+          <List size="sm" spacing={6}>
+            {completeness.items.map((item) => (
+              <List.Item key={item.id}>
+                <Group gap="xs" wrap="wrap" align="flex-start">
+                  <Badge
+                    size="xs"
+                    color={itemStatusColor(item.status)}
+                    variant="filled"
+                    tt="uppercase"
+                  >
+                    {item.status}
+                  </Badge>
+                  <Badge size="xs" color="gray" variant="outline">
+                    {item.severity}
+                  </Badge>
+                  <Text size="sm" component="span">
+                    <Text span fw={600}>
+                      {item.label}:
+                    </Text>{" "}
+                    {item.detail}
+                  </Text>
+                </Group>
+              </List.Item>
+            ))}
+          </List>
+        </Box>
+      ) : null}
+
+      {completeness && completeness.followUps.length > 0 ? (
+        <Box className="summary-followups">
+          <Title order={3} mb="xs">
+            Follow-up questions
+          </Title>
+          <Text size="sm" mb="sm" c="dimmed">
+            Rules-drafted questions for the broker or submitter. Copy into an
+            email as needed — no LLM polish in this slice.
+          </Text>
+          <List type="ordered" size="sm" spacing="sm">
+            {completeness.followUps.map((q) => (
+              <List.Item key={q.id}>
+                <Stack gap={2}>
+                  <Text size="sm">{q.question}</Text>
+                  <Text size="xs" c="dimmed">
+                    {q.reason} · source: {q.source}
+                  </Text>
+                </Stack>
+              </List.Item>
+            ))}
+          </List>
+        </Box>
+      ) : completeness ? (
+        <Box className="summary-followups">
+          <Title order={3} mb="xs">
+            Follow-up questions
+          </Title>
+          <Text size="sm" c="dimmed">
+            No follow-ups — required fields look present with usable evidence.
+          </Text>
         </Box>
       ) : null}
 
