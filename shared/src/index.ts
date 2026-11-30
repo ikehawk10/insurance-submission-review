@@ -21,6 +21,16 @@ export {
 } from "./qc.js";
 
 export {
+  runCompletenessCheck,
+  type CompletenessStatus,
+  type CompletenessItemStatus,
+  type CompletenessSeverity,
+  type CompletenessItem,
+  type FollowUpQuestion,
+  type CompletenessReport,
+} from "./completeness.js";
+
+export {
   parseCorrectedValue,
   expectedFromLabels,
   countLabeledFields,

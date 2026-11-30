@@ -2,7 +2,7 @@
 
 Hands-on learning project: upload a short text-based insurance PDF, extract a few business fields with page-level evidence, and display them for human review.
 
-**Status:** Mantine upload-history + PDF detail UI, unified local `npm run dev`, Increment 3 LLM field extraction (`POST /api/extract`) with **OpenAI or local Ollama**, **deterministic QC gates**, **human field labels**, plus **extraction evals** and **lightweight tracing**.
+**Status:** Mantine upload-history + PDF detail UI, unified local `npm run dev`, Increment 3 LLM field extraction (`POST /api/extract`) with **OpenAI or local Ollama**, **deterministic QC gates**, **Level 2 completeness checklist + draft follow-ups**, **human field labels**, plus **extraction evals** and **lightweight tracing**.
 
 ## Stack
 
@@ -119,11 +119,31 @@ Pipeline: PDF → `extractPdfText` → LLM JSON (OpenAI or Ollama) → `submissi
     "status": "pass",
     "reasons": []
   },
+  "completeness": {
+    "status": "complete",
+    "items": [/* per-field present | missing | weak */],
+    "followUps": [/* rules-drafted broker questions */],
+    "counts": { "present": 5, "missing": 0, "weak": 0, "followUps": 0 }
+  },
   "traceId": "…"
 }
 ```
 
 Missing facts stay `null`. PDF page text is **untrusted data**, not instructions.
+
+### Level 2 — Completeness checklist + follow-ups (deterministic)
+
+After QC, the server runs an **explicit completeness checklist** on the same single submission (multi-doc compare deferred):
+
+| Rule | Checklist row | Follow-up |
+| --- | --- | --- |
+| Required-ish field value is null (`businessName`, `location`, `businessOperations`, `annualRevenue`) | `missing` (required) | Rules template asking the broker for that fact |
+| Optional field null (`employeeCount`) | `missing` (optional) | Soft headcount question (does **not** block overall `complete` alone) |
+| Value present but QC flagged weak evidence (no excerpt/page, excerpt not on page, bad page) | `weak` | Confirm-the-extracted-value question |
+
+Overall `completeness.status` is `complete` only when every **required** field is `present` (not missing/weak). Questions are **rules-first** (`source: "rules"`) — no LLM polish in this slice. The Summary UI shows **Completeness** + **Follow-up questions** next to underwriter readiness.
+
+**Design note:** Completeness is a separate layer from QC. QC answers “is the extraction evidence trustworthy?”; completeness answers “what business facts are still missing, and what should we ask the broker?”
 
 ### Confidence / QC gates (deterministic)
 
@@ -190,7 +210,7 @@ Small fixture set under `fixtures/` with expected field **values** in `fixtures/
 npm run eval:extract
 ```
 
-Ollama-friendly: uses the same `LLM_PROVIDER` / `.env` defaults as the app. Per-field scoring uses **exact** or **normalized** match on `value` only (excerpts / page numbers are not scored — local models paraphrase evidence). The runner also executes **two cheap QC unit checks** (no LLM) and prints `qc.status` on fixture LLM cases when they run.
+Ollama-friendly: uses the same `LLM_PROVIDER` / `.env` defaults as the app. Per-field scoring uses **exact** or **normalized** match on `value` only (excerpts / page numbers are not scored — local models paraphrase evidence). The runner also executes **cheap QC + completeness unit checks** (no LLM) and prints `qc` / `completeness` on fixture LLM cases when they run.
 
 ### When Ollama / the LLM is down
 
@@ -238,6 +258,7 @@ Extract steps emit structured JSON spans/events (no LangSmith required):
 | `extract.llm_call` | OpenAI / Ollama chat completion |
 | `extract.validation` | Zod schema already applied in LLM step (explicit span for learning) |
 | `extract.qc` | Deterministic QC gates after Zod |
+| `extract.completeness` | Level 2 completeness checklist + follow-ups |
 
 - **Console:** lines prefixed `[trace] {…}`
 - **JSONL file:** `.traces/extract.jsonl` by default (`TRACE_FILE=off` for console only; `TRACE_ENABLED=0` to disable)

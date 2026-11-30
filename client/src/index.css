@@ -108,6 +108,18 @@ body {
   border-radius: 0 10px 10px 0;
 }
 
+.summary-completeness,
+.summary-followups {
+  padding: 0.95rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.summary-followups {
+  border-left: 3px solid rgba(196, 120, 48, 0.75);
+}
+
 .pdf-frame {
   overflow: hidden;
   border: 1px solid var(--line);

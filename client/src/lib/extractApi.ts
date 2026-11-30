@@ -1,4 +1,5 @@
 import type {
+  CompletenessReport,
   ExtractionQc,
   SubmissionExtraction,
 } from "@insurance-submission-review/shared";
@@ -15,6 +16,8 @@ export type ExtractFieldsSuccess = {
   extraction: SubmissionExtraction;
   /** Deterministic post-Zod QC gates. */
   qc: ExtractionQc;
+  /** Level 2 completeness checklist + draft follow-ups (optional on older servers). */
+  completeness?: CompletenessReport;
   /** Correlates with `[trace]` / `.traces/extract.jsonl` spans. */
   traceId?: string;
 };

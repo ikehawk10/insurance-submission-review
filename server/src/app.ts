@@ -193,7 +193,7 @@ export function createApp(): Express {
       }
 
       try {
-        const { pages, pageCount, extraction, qc, traceId } =
+        const { pages, pageCount, extraction, qc, completeness, traceId } =
           await runExtractPipeline(req.file.buffer, {
             attributes: {
               route: "/api/extract",
@@ -206,6 +206,7 @@ export function createApp(): Express {
           pages,
           extraction,
           qc,
+          completeness,
           traceId,
         });
       } catch (err) {

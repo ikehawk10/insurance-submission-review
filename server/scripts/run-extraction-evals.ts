@@ -21,7 +21,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   EXTRACTION_FIELD_META,
+  runCompletenessCheck,
   runExtractionQc,
+  type CompletenessReport,
   type ExtractionFieldKey,
   type ExtractionQc,
   type SubmissionExtraction,
@@ -71,6 +73,7 @@ type CaseResult = {
   reason?: string;
   fields?: FieldResult[];
   qc?: ExtractionQc;
+  completeness?: CompletenessReport;
   traceId?: string;
 };
 
@@ -231,6 +234,7 @@ async function runCase(
           : `${failed.length} field(s) mismatched`,
       fields,
       qc: result.qc,
+      completeness: result.completeness,
       traceId: result.traceId,
     };
   } catch (err) {
@@ -307,6 +311,15 @@ function printCase(result: CaseResult): void {
       console.log(
         `    - [${reason.severity}] ${reason.code}${reason.field ? `/${reason.field}` : ""}: ${reason.message}`,
       );
+    }
+  }
+  if (result.completeness) {
+    const c = result.completeness;
+    console.log(
+      `  completeness: ${c.status} (missing=${c.counts.missing} weak=${c.counts.weak} followUps=${c.counts.followUps})`,
+    );
+    for (const q of c.followUps) {
+      console.log(`    - Q[${q.field}]: ${q.question}`);
     }
   }
   if (result.fields) {
@@ -401,10 +414,126 @@ function runQcUnitChecks(): CaseResult[] {
   return [passCase, failCase];
 }
 
+/**
+ * Cheap deterministic completeness + follow-up checks (no PDF / LLM).
+ */
+function runCompletenessUnitChecks(): CaseResult[] {
+  const completeExtraction: SubmissionExtraction = {
+    businessName: {
+      value: "Acme Widgets LLC",
+      excerpt: "Named Insured: Acme Widgets LLC.",
+      pageNumber: 1,
+    },
+    location: {
+      value: "1 Main St, Austin, TX",
+      excerpt: "Principal place of business: 1 Main St, Austin, TX.",
+      pageNumber: 1,
+    },
+    businessOperations: {
+      value: "widget manufacturing",
+      excerpt: "Operations: widget manufacturing.",
+      pageNumber: 1,
+    },
+    annualRevenue: {
+      value: 1000000,
+      excerpt: "Annual revenue: $1,000,000.",
+      pageNumber: 1,
+    },
+    employeeCount: {
+      value: 42,
+      excerpt: "Employees: 42.",
+      pageNumber: 1,
+    },
+  };
+
+  const pages = [
+    {
+      pageNumber: 1,
+      text: "Named Insured: Acme Widgets LLC. Principal place of business: 1 Main St, Austin, TX. Operations: widget manufacturing. Annual revenue: $1,000,000. Employees: 42.",
+    },
+  ];
+
+  const passQc = runExtractionQc(completeExtraction, pages);
+  const completeReport = runCompletenessCheck(completeExtraction, passQc);
+  const completeOk =
+    completeReport.status === "complete" &&
+    completeReport.counts.missing === 0 &&
+    completeReport.counts.weak === 0 &&
+    completeReport.followUps.length === 0;
+  const completeCase: CaseResult = {
+    id: "completeness-unit-all-present",
+    status: completeOk ? "pass" : "fail",
+    reason: completeOk
+      ? "Completeness complete with no follow-ups"
+      : `Expected complete/no follow-ups, got status=${completeReport.status} followUps=${completeReport.counts.followUps}`,
+    qc: passQc,
+    completeness: completeReport,
+  };
+
+  const sparseExtraction: SubmissionExtraction = {
+    ...completeExtraction,
+    businessName: { value: null, excerpt: null, pageNumber: null },
+    location: { value: null, excerpt: null, pageNumber: null },
+    employeeCount: { value: null, excerpt: null, pageNumber: null },
+  };
+  const sparseQc = runExtractionQc(sparseExtraction, pages);
+  const sparseReport = runCompletenessCheck(sparseExtraction, sparseQc);
+  const hasBusinessFollowUp = sparseReport.followUps.some(
+    (q) => q.field === "businessName" && q.source === "rules",
+  );
+  const hasLocationFollowUp = sparseReport.followUps.some(
+    (q) => q.field === "location",
+  );
+  const sparseOk =
+    sparseReport.status === "incomplete" &&
+    sparseReport.counts.missing >= 2 &&
+    hasBusinessFollowUp &&
+    hasLocationFollowUp;
+  const sparseCase: CaseResult = {
+    id: "completeness-unit-missing-required",
+    status: sparseOk ? "pass" : "fail",
+    reason: sparseOk
+      ? "Incomplete + rules follow-ups for missing required fields"
+      : `Expected incomplete with businessName/location follow-ups, got status=${sparseReport.status} followUps=${sparseReport.followUps.map((q) => q.field).join(",")}`,
+    qc: sparseQc,
+    completeness: sparseReport,
+  };
+
+  const weakExtraction: SubmissionExtraction = {
+    ...completeExtraction,
+    annualRevenue: {
+      value: 1000000,
+      excerpt: null,
+      pageNumber: null,
+    },
+  };
+  const weakQc = runExtractionQc(weakExtraction, pages);
+  const weakReport = runCompletenessCheck(weakExtraction, weakQc);
+  const weakItem = weakReport.items.find((i) => i.field === "annualRevenue");
+  const weakFollowUp = weakReport.followUps.find(
+    (q) => q.field === "annualRevenue",
+  );
+  const weakOk =
+    weakReport.status === "incomplete" &&
+    weakItem?.status === "weak" &&
+    Boolean(weakFollowUp);
+  const weakCase: CaseResult = {
+    id: "completeness-unit-weak-evidence",
+    status: weakOk ? "pass" : "fail",
+    reason: weakOk
+      ? "Weak evidence on annualRevenue → incomplete + confirm follow-up"
+      : `Expected weak annualRevenue + follow-up, got item=${weakItem?.status} followUp=${Boolean(weakFollowUp)} status=${weakReport.status}`,
+    qc: weakQc,
+    completeness: weakReport,
+  };
+
+  return [completeCase, sparseCase, weakCase];
+}
+
 async function main(): Promise<void> {
   const manifest = loadManifest();
   console.log(
-    `Extraction evals (${manifest.cases.length} fixture cases + QC unit checks)`,
+    `Extraction evals (${manifest.cases.length} fixture cases + QC + completeness unit checks)`,
   );
   console.log(`Manifest: ${path.relative(repoRoot, manifestPath)}`);
 
@@ -433,6 +562,12 @@ async function main(): Promise<void> {
   for (const qcCase of runQcUnitChecks()) {
     results.push(qcCase);
     printCase(qcCase);
+  }
+
+  console.log("\n── Completeness unit checks (no LLM) ──");
+  for (const cCase of runCompletenessUnitChecks()) {
+    results.push(cCase);
+    printCase(cCase);
   }
 
   console.log("\n── Fixture cases ──");

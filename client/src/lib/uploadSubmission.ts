@@ -1,3 +1,4 @@
+import { runCompletenessCheck } from "@insurance-submission-review/shared";
 import { extractSubmissionFields, toUploadFile } from "./extractApi";
 import { createSubmissionId, saveSubmission } from "./submissionsDb";
 import type { SubmissionRecord } from "../types";
@@ -25,6 +26,9 @@ export async function uploadOneSubmission(
 
   try {
     const extracted = await extractSubmissionFields(file);
+    const completeness =
+      extracted.completeness ??
+      runCompletenessCheck(extracted.extraction, extracted.qc);
     const record: SubmissionRecord = {
       ...base,
       status: "ready",
@@ -32,6 +36,7 @@ export async function uploadOneSubmission(
       pages: extracted.pages,
       extraction: extracted.extraction,
       qc: extracted.qc,
+      completeness,
       fieldLabels: {},
       errorMessage: null,
     };
@@ -47,6 +52,7 @@ export async function uploadOneSubmission(
       pages: [],
       extraction: null,
       qc: null,
+      completeness: null,
       fieldLabels: {},
       errorMessage: message,
     };
@@ -78,6 +84,9 @@ export async function retrySubmission(
 
   try {
     const extracted = await extractSubmissionFields(file, existing.fileName);
+    const completeness =
+      extracted.completeness ??
+      runCompletenessCheck(extracted.extraction, extracted.qc);
     // Fresh extraction → clear prior human labels (values may have changed).
     const record: SubmissionRecord = {
       ...base,
@@ -86,6 +95,7 @@ export async function retrySubmission(
       pages: extracted.pages,
       extraction: extracted.extraction,
       qc: extracted.qc,
+      completeness,
       fieldLabels: {},
       errorMessage: null,
     };
@@ -101,6 +111,7 @@ export async function retrySubmission(
       pages: [],
       extraction: null,
       qc: null,
+      completeness: null,
       fieldLabels: existing.fieldLabels ?? {},
       errorMessage: message,
     };
