@@ -33,6 +33,7 @@ function normalize(record: SubmissionRecord): SubmissionRecord {
     ...record,
     pages: record.pages ?? [],
     extraction: record.extraction ?? null,
+    qc: record.qc ?? null,
   };
 }
 

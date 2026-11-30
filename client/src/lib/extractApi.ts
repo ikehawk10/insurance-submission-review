@@ -1,4 +1,7 @@
-import type { SubmissionExtraction } from "@insurance-submission-review/shared";
+import type {
+  ExtractionQc,
+  SubmissionExtraction,
+} from "@insurance-submission-review/shared";
 import type { PdfPageText } from "../types";
 
 export type ExtractTextSuccess = {
@@ -10,6 +13,8 @@ export type ExtractFieldsSuccess = {
   pageCount: number;
   pages: PdfPageText[];
   extraction: SubmissionExtraction;
+  /** Deterministic post-Zod QC gates. */
+  qc: ExtractionQc;
   /** Correlates with `[trace]` / `.traces/extract.jsonl` spans. */
   traceId?: string;
 };
